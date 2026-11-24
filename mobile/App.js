@@ -18,6 +18,8 @@ import StudentListScreen from "./screens/teacher/StudentListScreen";
 import AddStudentScreen from "./screens/teacher/AddStudentScreen";
 import ClassListScreen from "./screens/teacher/ClassListScreen";
 import AddClassScreen from "./screens/teacher/AddClassScreen";
+import MaterialManagementScreen from "./screens/teacher/MaterialManagementScreen";
+import UploadMaterialScreen from "./screens/teacher/UploadMaterialScreen";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const BLUE = "#173B64";
@@ -68,6 +70,7 @@ function Button({ title, onPress, disabled = false, light = false }) {
 
 export default function App() {
   const [page, setPage] = useState("checkingSession");
+  const [materialClass, setMaterialClass] = useState(null);
   const [role, setRole] = useState("student");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -558,6 +561,11 @@ export default function App() {
                   />
 
                   <Button
+                     title="Manage Materials"
+                     onPress={() => setPage("materialManagement")}
+                  />
+
+                  <Button
                     title="Manage Classes"
                     onPress={() => setPage("classList")}
                   />
@@ -611,6 +619,23 @@ export default function App() {
                 onBack={() => setPage("classList")}
               />
             )}
+
+            {page === "materialManagement" && (
+               <MaterialManagementScreen
+                 onBack={() => setPage("dashboard")}
+                  onUpload={(item) => {
+                   setMaterialClass(item);
+                   setPage("uploadMaterial");
+      }}
+         />
+)}
+
+{page === "uploadMaterial" && (
+  <UploadMaterialScreen
+    selectedClass={materialClass}
+    onBack={() => setPage("materialManagement")}
+  />
+)}
             </>
         )}
 
