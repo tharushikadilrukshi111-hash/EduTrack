@@ -37,6 +37,7 @@ import {
 import StudentListScreen from "./screens/teacher/StudentListScreen";
 import AddStudentScreen from "./screens/teacher/AddStudentScreen";
 import ClassListScreen from "./screens/teacher/ClassListScreen";
+import AddClassScreen from "./screens/teacher/AddClassScreen";
 import MaterialManagementScreen from "./screens/teacher/MaterialManagementScreen";
 import UploadMaterialScreen from "./screens/teacher/UploadMaterialScreen";
 
@@ -629,7 +630,7 @@ function AppContent() {
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-       {user?.role === "teacher" &&
+        {user?.role === "teacher" &&
 role === "teacher" &&
 [
   "studentList",
@@ -641,39 +642,32 @@ role === "teacher" &&
 ].includes(page) ? (
   <View style={styles.materialsScreen}>
 
-    {page === "studentList" && (
-      <>
-        <Button
-          title="Back to Dashboard"
-          light
-          onPress={() => setPage("dashboard")}
-        />
+{page === "studentList" && (
+  <StudentListScreen
+    onBack={() => setPage("dashboard")}
+    onAddStudent={() => setPage("addStudent")}
+  />
+)}
 
-        <StudentListScreen
-          onAddStudent={() => setPage("addStudent")}
-        />
-      </>
-    )}
+{page === "addStudent" && (
+  <AddStudentScreen
+    onBack={() => setPage("studentList")}
+  />
+)}
 
-    {page === "addStudent" && (
-      <AddStudentScreen
-        onBack={() => setPage("studentList")}
-      />
-    )}
+{page === "classList" && (
+  <ClassListScreen
+    onBack={() => setPage("dashboard")}
+    onAddClass={() => setPage("addClass")}
+  />
+)}
 
-    {page === "classList" && (
-      <>
-        <Button
-          title="Back to Dashboard"
-          light
-          onPress={() => setPage("dashboard")}
-        />
-
-        <ClassListScreen
-          onAddClass={() => setPage("addClass")}
-        />
-      </>
-    )}
+{page === "addClass" && (
+  <AddClassScreen
+    onBack={() => setPage("classList")}
+  />
+)}
+   
 
     {page === "addClass" && (
       <AddClassScreen
@@ -1129,6 +1123,7 @@ role === "teacher" &&
 
                 </View>
               )}
+        
           </ScrollView>
         )}
       </KeyboardAvoidingView>
