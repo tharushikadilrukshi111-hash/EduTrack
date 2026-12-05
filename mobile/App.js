@@ -314,10 +314,18 @@ export default function App() {
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-        >
+        {![
+           "studentList",
+          "addStudent",
+          "classList",
+          "addClass",
+          "materialManagement",
+          "uploadMaterial",
+          ].includes(page) && (
+  <ScrollView
+    contentContainerStyle={styles.scroll}
+    keyboardShouldPersistTaps="handled"
+  >
           {page === "checkingSession" && (
             <View>
               <ActivityIndicator color={TEAL} />
@@ -593,12 +601,13 @@ export default function App() {
             </View>
           )}
         </ScrollView>
-
+          )}
           {user?.role === "teacher" && role === "teacher" && (
             <>
              {page === "studentList" && (
               <StudentListScreen
-                onAddStudent={() => setPage("addStudent")}
+                  onBack={() => setPage("dashboard")}
+                  onAddStudent={() => setPage("addStudent")}
               />
               )}
 
@@ -609,10 +618,11 @@ export default function App() {
             )}
 
             {page === "classList" && (
-              <ClassListScreen
-                onAddClass={() => setPage("addClass")}
+               <ClassListScreen
+                  onBack={() => setPage("dashboard")}
+                  onAddClass={() => setPage("addClass")}
               />
-            )}
+        )}
 
            {page === "addClass" && (
               <AddClassScreen

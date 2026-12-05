@@ -12,7 +12,7 @@ import {
 
 import { getStudents } from "../../api/teacherStudents";
 
-export default function StudentListScreen({ onAddStudent }) {
+export default function StudentListScreen({ onAddStudent, onBack }) {
   const [students, setStudents] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -43,6 +43,15 @@ export default function StudentListScreen({ onAddStudent }) {
 
   return (
     <View style={styles.container}>
+
+      {/* Back Button */}
+      <TouchableOpacity
+        style={styles.backButton}
+        onPress={onBack}
+      >
+        <Text style={styles.backText}>‹</Text>
+      </TouchableOpacity>
+
       <Text style={styles.title}>Student Management</Text>
 
       <Text style={styles.subtitle}>
@@ -78,7 +87,9 @@ export default function StudentListScreen({ onAddStudent }) {
 
       {loading && <ActivityIndicator color="#078692" />}
 
-      {!!error && <Text style={styles.error}>{error}</Text>}
+      {!!error && (
+        <Text style={styles.error}>{error}</Text>
+      )}
 
       <FlatList
         style={{ flex: 1 }}
@@ -122,6 +133,7 @@ export default function StudentListScreen({ onAddStudent }) {
           + Add New Student
         </Text>
       </TouchableOpacity>
+
     </View>
   );
 }
@@ -132,12 +144,28 @@ const styles = StyleSheet.create({
     padding: 20,
     backgroundColor: "#F4F7FB",
   },
+
+  backButton: {
+    width: 42,
+    height: 42,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+
+  backText: {
+    fontSize: 36,
+    color: "#078692",
+    fontWeight: "400",
+  },
+
   title: {
     fontSize: 24,
     fontWeight: "bold",
     color: "#173B64",
     marginBottom: 10,
   },
+
   input: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
@@ -146,6 +174,7 @@ const styles = StyleSheet.create({
     padding: 14,
     marginTop: 15,
   },
+
   card: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
@@ -154,15 +183,18 @@ const styles = StyleSheet.create({
     padding: 16,
     marginVertical: 6,
   },
+
   name: {
     fontSize: 17,
     fontWeight: "bold",
     color: "#173B64",
   },
+
   subtitle: {
     color: "#718198",
     marginTop: 5,
   },
+
   button: {
     backgroundColor: "#078692",
     padding: 15,
@@ -170,10 +202,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginVertical: 8,
   },
+
   buttonText: {
     color: "#FFFFFF",
     fontWeight: "bold",
   },
+
   error: {
     color: "#B52C40",
     marginVertical: 10,
