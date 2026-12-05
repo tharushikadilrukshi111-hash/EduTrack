@@ -18,7 +18,7 @@ import {
   deleteClass,
 } from "../../api/teacherClasses";
 
-export default function ClassListScreen({ onAddClass }) {
+export default function ClassListScreen({ onAddClass , onBack}) {
   const [classes, setClasses] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [registrationNumber, setRegistrationNumber] = useState("");
@@ -131,8 +131,17 @@ export default function ClassListScreen({ onAddClass }) {
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Class Management</Text>
+<View style={styles.container}>
+
+  {/* Back Button */}
+  <TouchableOpacity
+    style={styles.backButton}
+    onPress={onBack}
+  >
+    <Text style={styles.backText}>‹</Text>
+  </TouchableOpacity>
+
+  <Text style={styles.title}>Class Management</Text>
 
       <Text style={styles.subtitle}>
         Manage your classes and students
@@ -273,6 +282,19 @@ const styles = StyleSheet.create({
     padding: 20,
     backgroundColor: "#F4F7FB",
   },
+  backButton: {
+  width: 42,
+  height: 42,
+  justifyContent: "center",
+  alignItems: "center",
+  marginBottom: 8,
+},
+
+backText: {
+  fontSize: 36,
+  color: "#078692",
+  fontWeight: "400",
+},
   title: {
     fontSize: 24,
     fontWeight: "bold",

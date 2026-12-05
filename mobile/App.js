@@ -661,19 +661,14 @@ role === "teacher" &&
 ].includes(page) ? (
   <View style={styles.materialsScreen}>
 
-    {page === "studentList" && (
-      <>
-        <Button
-          title={t("dashboard.back")}
-          light
-          onPress={() => setPage("dashboard")}
-        />
+    
+{page === "studentList" && (
+  <StudentListScreen
+    onBack={() => setPage("dashboard")}
+    onAddStudent={() => setPage("addStudent")}
+  />
+)}
 
-        <StudentListScreen
-          onAddStudent={() => setPage("addStudent")}
-        />
-      </>
-    )}
 
     {page === "addStudent" && (
       <AddStudentScreen
@@ -682,17 +677,9 @@ role === "teacher" &&
     )}
 
     {page === "classList" && (
-      <>
-        <Button
-          title={t("dashboard.back")}
-          light
-          onPress={() => setPage("dashboard")}
-        />
-
         <ClassListScreen
           onAddClass={() => setPage("addClass")}
         />
-      </>
     )}
 
     {page === "addClass" && (
