@@ -44,7 +44,6 @@ export default function StudentListScreen({ onAddStudent, onBack }) {
   return (
     <View style={styles.container}>
 
-      {/* Back Button */}
       <TouchableOpacity
         style={styles.backButton}
         onPress={onBack}
