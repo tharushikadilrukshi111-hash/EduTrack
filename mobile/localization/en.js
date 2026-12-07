@@ -14,7 +14,7 @@ export default {
   },
   roles: {
     forLearners: "FOR LEARNERS", progress: "Make progress, every day.",
-    chooseStudent: "I'm a student", continueTeacher: "Continue as educator ›",
+    continueStudent: "Continue as student ›", continueTeacher: "Continue as educator ›",
     continueParent: "Continue as parent ›", adminAccess: "Administrator access",
     heading: "Your learning space", description: "Choose how you use EduTrack.",
     student: "Student", studentDescription: "Take quizzes, revisit feedback and build confidence.",
@@ -63,10 +63,26 @@ export default {
     roleUnavailable: "Access for this role is not available yet.",
   },
   dashboard: {
+    back: "Back to Dashboard", manageStudents: "Manage Students",
+    manageClasses: "Manage Classes", manageMaterials: "Manage Materials",
     defaultUser: "EduTrack user", roleLabel: "Role", identifierLabel: "Identifier",
     student: "Student dashboard", teacher: "Teacher dashboard", welcome: "Welcome, %{name}!",
     loginSuccessful: "Login successful", loadTeacherData: "Load Teacher Data", logout: "Log out",
     comingSoon: "Your full dashboard will be built next.",
+  },
+  studentHome: {
+    home: "Home",
+    classes: "Classes",
+    progress: "Progress",
+    profile: "Profile",
+    nextStep: "Your next step",
+    nextStepDescription: "Choose a class to find your learning materials.",
+    learningProgress: "Learning progress",
+    quizActivity: "Quiz activity",
+    quizScores: "Quiz scores",
+    continueLearning: "Continue learning",
+    progressDescription: "Quiz activity and scores are coming soon.",
+    profileDescription: "Profile settings are coming soon.",
   },
   student: {
     myClasses: "My Classes", myQRCard: "My QR Card", back: "Student dashboard",
@@ -108,6 +124,11 @@ export default {
   },
   language: {
     label: "Language", english: "English", sinhala: "සිංහල",
+    welcome: "Welcome to EduTrack",
+    choose: "Choose your language. You can change it later in Settings.",
+    done: "Done",
+    readFailure: "We couldn’t load your language settings. Please try again.",
+    onboardingSaveFailure: "We couldn’t save your language setup. Please try again.",
     saveFailure: "Language changed for now, but could not be saved. Please select it again to retry.",
   },
 };

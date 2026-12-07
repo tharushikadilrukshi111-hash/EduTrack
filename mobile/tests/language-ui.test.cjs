@@ -15,12 +15,15 @@ function environment(fileSystem) {
   let token = null, readError = false, deleteError = false;
   let hardwareBack = null;
   let cursor = 0, pending = [], locale = "en", savingResult = true;
+  let onboardingStatus = "complete", savedLanguage = null;
+  let retryOnboarding = async () => {};
   let save = async () => savingResult;
   let response = { ok: false, json: async () => ({ message: "Backend message" }) };
   const React = {
+    Fragment: "Fragment",
     createElement: (type, props, ...children) => {
       const merged = { ...props, ...(children.length ? { children } : {}) };
-      if (["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "StudentDashboard"].includes(type.name)) return type(merged);
+      if (["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "StudentDashboard", "StudentTextAction"].includes(type.name)) return type(merged);
       return { type, props: merged };
     },
     createContext: (value) => ({ value, Provider: "Provider" }),
@@ -66,6 +69,15 @@ function environment(fileSystem) {
       language: locale,
       t: (key, params) => load("localization/i18n.js").createI18n(locale).t(key, params),
       setLanguage: (code) => { locale = code; return save(); },
+      onboardingStatus,
+      savedLanguage,
+      restorePreferences: () => retryOnboarding(),
+      completeOnboarding: async (code) => {
+        locale = code;
+        if (!(await save())) return false;
+        onboardingStatus = "complete";
+        return true;
+      },
     }),
   };
   function load(file) {
@@ -83,6 +95,7 @@ function environment(fileSystem) {
       require(name) {
         if (name === "react") return React;
         if (name === "react-native") return native;
+        if (name === "react-native-safe-area-context") return { SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeAreaView" };
         if (name === "expo-file-system" && fileSystem) return fileSystem;
         if (name === "expo-file-system/legacy") return fileSystem ?? {};
         if (name === "expo-document-picker") {
@@ -110,10 +123,13 @@ function environment(fileSystem) {
     setDeleteError: (value) => { deleteError = value; },
     setLocale: (next) => { locale = next; },
     setSave: (fn) => { save = fn; },
+    setOnboarding: (status, saved = null, retry = async () => {}) => {
+      onboardingStatus = status; savedLanguage = saved; retryOnboarding = retry;
+    },
     setResponse: (value) => { response = value; },
     hardwareBack: () => hardwareBack?.(),
-    render(Component) {
-      cursor = 0; pending = [];
+    render(Component, startSlot = 0) {
+      cursor = startSlot; pending = [];
       const tree = Component();
       pending.forEach((effect) => effects.push(effect()));
       return tree;
@@ -137,8 +153,13 @@ function text(tree) {
 }
 function button(tree, title) {
   const node = all(tree).find((n) => n.props.title === title)
-    || all(tree).find((n) => ["TouchableOpacity", "Pressable"].includes(n.type) && text(n) === title);
+    || all(tree).find((n) => ["TouchableOpacity", "Pressable"].includes(n.type) &&
+      (n.props.accessibilityLabel === title || text(n) === title));
   assert.ok(node, title); return node;
+}
+function logOutStudent(env, AppContent) {
+  button(env.render(AppContent), "Profile").props.onPress();
+  return button(env.render(AppContent), "Log out").props.onPress();
 }
 async function loginScreen(env, role = "student") {
   const wrapper = env.load("App.js").default();
@@ -148,7 +169,7 @@ async function loginScreen(env, role = "student") {
   let tree = env.render(AppContent);
   button(tree, "Get started").props.onPress();
   tree = env.render(AppContent);
-  if (role === "student") button(tree, "I'm a student").props.onPress();
+  if (role === "student") button(tree, "Continue as student ›").props.onPress();
   else {
     const label = { teacher: "Teacher / Lecturer", parent: "Parent / Guardian", admin: "Administrator access" }[role];
     const option = all(tree).find((n) => n.props.onPress && text(n) === label)
@@ -184,15 +205,62 @@ test("Welcome and role selection update in place in English and Sinhala", async 
   const env = environment(), wrapper = env.load("App.js").default(), AppContent = wrapper.props.children[0].props.children[0].type;
   env.render(AppContent); await tick();
   let tree = env.render(AppContent); assert.match(text(tree), /Learn with confidence/);
+  assert.equal(all(tree).filter((node) => node.type.name === "LanguageSettings").length, 1);
+  assert.equal(all(tree).filter((node) => node.type.name === "LanguageSwitcher").length, 0);
   env.setLocale("si"); tree = env.render(AppContent);
   const translator = env.load("localization/i18n.js").createI18n("si");
   assert.ok(text(tree).includes(translator.t("welcome.heading")));
   button(tree, translator.t("welcome.getStarted")).props.onPress();
   tree = env.render(AppContent);
   assert.ok(text(tree).includes(translator.t("roles.teacherDescription")));
+  assert.ok(text(button(tree, translator.t("roles.continueStudent"))).includes(translator.t("roles.continueStudent")));
   env.setLocale("en"); tree = env.render(AppContent);
   assert.match(text(tree), /Teach, assess and support your classes/);
+  const student = button(tree, "Continue as student ›");
+  assert.equal(student.props.accessibilityRole, "button");
+  const studentLink = all(student).find((node) => node.type === "Text" && text(node) === "Continue as student ›");
+  for (const label of ["Continue as educator ›", "Continue as parent ›"]) {
+    const card = all(tree).find((node) => node.type === "TouchableOpacity" && text(node).includes(label));
+    const link = all(card).find((node) => node.type === "Text" && text(node) === label);
+    assert.equal(student.props.style, card.props.style);
+    assert.equal(studentLink.props.style, link.props.style);
+  }
+  student.props.onPress();
+  assert.ok(text(env.render(AppContent)).includes("Student sign in"));
   assert.equal(env.requests.length, 0);
+});
+
+test("first launch gates Welcome until a language is confirmed and storage errors can be retried", async () => {
+  const env = environment();
+  const wrapper = env.load("App.js").default();
+  const AppContent = wrapper.props.children[0].props.children[0].type;
+  const Onboarding = env.load("components/LanguageOnboarding.js").default;
+  const tr = env.load("localization/i18n.js").createI18n("si");
+  env.setOnboarding("error", null, async () => env.setOnboarding("required"));
+  let tree = env.render(AppContent);
+  assert.equal(tree.type, Onboarding);
+  await tick();
+  assert.equal(env.render(AppContent).type, Onboarding);
+
+  const onboarding = () => env.render(Onboarding, 100);
+  assert.match(text(onboarding()), /couldn’t load your language settings/);
+  await button(onboarding(), "Retry").props.onPress();
+  tree = onboarding();
+  assert.equal(button(tree, "Continue").props.disabled, true);
+  button(tree, "සිංහල").props.onPress();
+  tree = onboarding();
+  assert.equal(button(tree, "සිංහල").props.accessibilityState.checked, true);
+  assert.equal(button(tree, "English").props.accessibilityState.checked, false);
+  env.setSave(async () => false);
+  await button(tree, "Continue").props.onPress();
+  assert.equal(env.render(AppContent).type, Onboarding);
+  assert.ok(text(onboarding()).includes(tr.t("language.onboardingSaveFailure")));
+  env.setSave(async () => true);
+  await button(onboarding(), tr.t("common.retry")).props.onPress();
+  assert.ok(text(env.render(AppContent)).includes(tr.t("welcome.heading")));
+  assert.deepEqual(env.deletes, []);
+  assert.equal(env.requests.length, 0);
+  env.unmount();
 });
 
 test("Login switching preserves inputs, role, password visibility and local validation keys", async () => {
@@ -261,10 +329,14 @@ test("both dashboards translate immediately without navigation, logout, or extra
     for (const locale of ["en", "si", "en"]) {
       env.setLocale(locale);
       const tr = env.load("localization/i18n.js").createI18n(locale), tree = env.render(AppContent);
-      for (const key of [`dashboard.${role}`, "dashboard.loginSuccessful", "dashboard.comingSoon"]) assert.ok(text(tree).includes(tr.t(key)));
+      const keys = role === "student"
+        ? ["studentHome.nextStep", "studentHome.learningProgress", "studentHome.continueLearning"]
+        : ["dashboard.teacher", "dashboard.loginSuccessful", "dashboard.comingSoon"];
+      for (const key of keys) assert.ok(text(tree).includes(tr.t(key)));
       assert.ok(text(tree).includes(tr.t("dashboard.welcome", { name: user.name })));
-      assert.ok(all(tree).some((n) => n.type.name === "LanguageSwitcher"));
-      assert.ok(button(tree, tr.t("dashboard.logout")));
+      assert.equal(all(tree).some((n) => n.type.name === "LanguageSettings"), role === "teacher");
+      assert.equal(all(tree).some((n) => n.type.name === "LanguageSwitcher"), false);
+      if (role === "teacher") assert.ok(button(tree, tr.t("dashboard.logout")));
       const hasTeacherAction = all(tree).some((n) => n.props.title === tr.t("dashboard.loadTeacherData"));
       assert.equal(hasTeacherAction, role === "teacher");
       assert.equal(env.requests.length, count); assert.equal(env.deletes.length, 0);
@@ -351,7 +423,9 @@ test("restoration validates supported roles; Teacher expiry clears only authenti
     env.setResponse({ ok: true, status: 200, json: async () => ({ user }) });
     const AppContent = env.load("App.js").default().props.children[0].props.children[0].type;
     env.render(AppContent); await tick(); const tree = env.render(AppContent);
-      assert.equal(all(tree).some((n) => n.props.title === "Log out" || n.type === "TouchableOpacity" && text(n) === "Log out"), ["student", "teacher"].includes(role));
+    assert.equal(all(tree).some((n) => n.props.title === "Log out"), role === "teacher");
+    assert.equal(all(tree).some((n) => n.props.accessibilityRole === "tab" &&
+      n.props.accessibilityLabel === "Home" && n.props.accessibilityState.selected), role === "student");
     if (["parent", "admin"].includes(role)) assert.match(text(tree), /Could not verify/);
   }
   const env = environment(), { AppContent } = await authenticatedDashboard(env, "teacher");
@@ -374,6 +448,159 @@ test("logout failure and Teacher session-read errors translate without losing th
   assert.equal(env.alerts[0][0], tr.t("auth.logoutFailureTitle"));
   assert.equal(env.alerts[0][1], tr.t("auth.logoutFailure"));
   assert.ok(text(env.render(AppContent)).includes(tr.t("dashboard.teacher")));
+});
+
+test("Student Home tabs show localized destinations and upcoming features without extra requests", async () => {
+  const env = environment(), { AppContent, user } = await authenticatedDashboard(env, "student");
+  const count = env.requests.length;
+  const tab = (tree, label) => {
+    const node = all(tree).find((item) =>
+      item.props.accessibilityRole === "tab" && item.props.accessibilityLabel === label);
+    assert.ok(node, label);
+    return node;
+  };
+  let tree = env.render(AppContent);
+  assert.ok(text(tree).includes(user.name));
+  assert.match(text(tree), /Your next step.*Learning progress.*Quiz activity.*Coming soon.*Quiz scores.*Coming soon.*Continue learning/);
+  assert.equal(tab(tree, "Home").props.accessibilityState.selected, true);
+  tab(tree, "Progress").props.onPress();
+  tree = env.render(AppContent);
+  assert.equal(tab(tree, "Progress").props.accessibilityState.selected, true);
+  assert.match(text(tree), /Quiz activity and scores are coming soon/);
+  tab(tree, "Profile").props.onPress();
+  env.setLocale("si");
+  tree = env.render(AppContent);
+  const tr = env.load("localization/i18n.js").createI18n("si");
+  const t = (key) => tr.t(key);
+  assert.equal(tab(tree, t("studentHome.profile")).props.accessibilityState.selected, true);
+  assert.ok(text(tree).includes(t("studentHome.profileDescription")));
+  assert.ok(text(tree).includes(user.name));
+  assert.equal(env.hardwareBack(), true);
+  tree = env.render(AppContent);
+  assert.equal(tab(tree, t("studentHome.home")).props.accessibilityState.selected, true);
+  assert.ok(text(tree).includes(t("studentHome.continueLearning")));
+  assert.equal(env.requests.length, count);
+  tab(tree, t("studentHome.classes")).props.onPress();
+  tree = env.render(AppContent);
+  assert.equal(tab(tree, t("studentHome.classes")).props.accessibilityState.selected, true);
+  env.unmount();
+});
+
+test("Student tabs omit language buttons and keep a compact Language entry in Profile", async () => {
+  const env = environment(), { AppContent, user } = await authenticatedDashboard(env, "student");
+  const Switcher = env.load("components/LanguageSwitcher.js").default;
+  const Settings = env.load("components/LanguageSettings.js").default;
+  const Classes = env.load("components/MyClassesScreen.js").default;
+  const tr = env.load("localization/i18n.js").createI18n("en");
+  env.setResponse({ ok: true, json: async () => ({ count: 0, classes: [] }) });
+
+  for (const [tab, title] of [
+    ["home", "dashboard.welcome"],
+    ["classes", "student.myClasses"],
+    ["progress", "studentHome.learningProgress"],
+    ["profile", "studentHome.profile"],
+  ]) {
+    const label = tr.t(`studentHome.${tab}`);
+    button(env.render(AppContent), label).props.onPress();
+    const tree = env.render(AppContent);
+    const safeArea = all(tree).find((node) => node.props.edges?.includes("top"));
+    const [scroll, tabs] = safeArea.props.children;
+    assert.equal(scroll.type, "ScrollView");
+    assert.equal(scroll.props.style.flex, 1);
+    assert.equal(tabs.props.accessibilityRole, "tablist");
+    assert.equal(button(tabs, label).props.accessibilityState.selected, true);
+    const classes = all(scroll).find((node) => node.type === Classes);
+    const content = classes ? Classes(classes.props) : scroll;
+    assert.ok(text(content).includes(tr.t(title, { name: user.name })));
+    assert.equal(all(content).filter((node) => node.type === Switcher).length, 0);
+    assert.equal(all(content).filter((node) => node.type === Settings).length, tab === "profile" ? 1 : 0);
+  }
+  env.unmount();
+});
+
+test("Language settings immediately translate Profile and Teacher dashboard without changing the session", async () => {
+  for (const role of ["student", "teacher"]) {
+    const env = environment(), { AppContent, user } = await authenticatedDashboard(env, role);
+    if (role === "student") button(env.render(AppContent), "Profile").props.onPress();
+    const Settings = env.load("components/LanguageSettings.js").default;
+    const Switcher = env.load("components/LanguageSwitcher.js").default;
+    assert.ok(all(env.render(AppContent)).some((node) => node.type === Settings));
+    const settings = () => env.render(Settings, 100);
+    const options = () => env.render(Switcher, 200);
+    assert.equal(all(settings()).some((node) => node.type === "Modal"), false);
+    button(settings(), "Language").props.onPress();
+    assert.ok(all(settings()).some((node) => node.type === Switcher));
+    let finishSave;
+    env.setSave(() => new Promise((resolve) => { finishSave = resolve; }));
+    const save = button(options(), "සිංහල").props.onPress();
+    const tr = env.load("localization/i18n.js").createI18n("si");
+    const tree = env.render(AppContent);
+    assert.ok(text(tree).includes(tr.t(role === "student" ? "studentHome.profile" : "dashboard.teacher")));
+    assert.ok(text(tree).includes(user.name));
+    assert.equal(button(options(), "සිංහල").props.accessibilityState.selected, true);
+    assert.equal(env.deletes.length, 0);
+    finishSave(true);
+    await save;
+    button(settings(), tr.t("language.done")).props.onPress();
+    assert.equal(all(settings()).some((node) => node.type === "Modal"), false);
+    if (role === "teacher") {
+      button(env.render(AppContent), tr.t("dashboard.manageClasses")).props.onPress();
+      const Classes = env.load("screens/teacher/ClassListScreen.js").default;
+      all(env.render(AppContent)).find((node) => node.type === Classes).props.onAddClass();
+      const AddClass = env.load("screens/teacher/AddClassScreen.js").default;
+      all(env.render(AppContent)).find((node) => node.type === AddClass).props.onBack();
+      button(env.render(AppContent), tr.t("dashboard.back")).props.onPress();
+      button(env.render(AppContent), tr.t("dashboard.manageMaterials")).props.onPress();
+      const ManageMaterials = env.load("screens/teacher/MaterialManagementScreen.js").default;
+      assert.ok(all(env.render(AppContent)).some((node) => node.type === ManageMaterials));
+      all(env.render(AppContent)).find((node) => node.type === ManageMaterials).props.onBack();
+    }
+    await button(env.render(AppContent), tr.t("dashboard.logout")).props.onPress();
+    assert.deepEqual(env.deletes, ["edutrack_token"]);
+    assert.ok(text(env.render(AppContent)).includes(tr.t("welcome.heading")));
+    env.unmount();
+  }
+});
+
+test("Student tabs go back to Home and only Profile offers logout", async () => {
+  const env = environment(), { AppContent, user } = await authenticatedDashboard(env, "student");
+  env.setResponse({ ok: true, json: async () => ({ count: 0, classes: [] }) });
+  const tr = env.load("localization/i18n.js").createI18n("si");
+  env.setLocale("si");
+  const home = tr.t("studentHome.home");
+  const back = tr.t("student.back");
+  const logout = tr.t("dashboard.logout");
+  let tree = env.render(AppContent);
+
+  for (const key of ["classes", "progress", "profile"]) {
+    assert.equal(button(tree, home).props.accessibilityState.selected, true);
+    assert.ok(text(tree).includes(tr.t("dashboard.welcome", { name: user.name })));
+    assert.ok(text(tree).includes(tr.t("studentHome.nextStep")));
+    assert.equal(all(tree).some((node) => [back, logout].includes(node.props.accessibilityLabel)), false);
+    const tab = tr.t(`studentHome.${key}`);
+    button(tree, tab).props.onPress();
+    tree = env.render(AppContent);
+    assert.equal(button(tree, tab).props.accessibilityState.selected, true);
+    assert.equal(all(tree).filter((node) => node.props.accessibilityLabel === back).length, 1);
+    assert.equal(all(tree).filter((node) => node.props.accessibilityLabel === logout).length, key === "profile" ? 1 : 0);
+    button(tree, back).props.onPress();
+    tree = env.render(AppContent);
+    assert.equal(env.deletes.length, 0);
+  }
+
+  button(tree, tr.t("studentHome.profile")).props.onPress();
+  tree = env.render(AppContent);
+  button(tree, tr.t("student.myQRCard")).props.onPress();
+  const QR = env.load("components/StudentQRCardScreen.js").default;
+  const qrScreen = all(env.render(AppContent)).find((node) => node.type === QR);
+  button(QR(qrScreen.props), tr.t("studentHome.profile")).props.onPress();
+  tree = env.render(AppContent);
+  assert.equal(button(tree, tr.t("studentHome.profile")).props.accessibilityState.selected, true);
+  assert.equal(env.deletes.length, 0);
+  await button(tree, logout).props.onPress();
+  assert.deepEqual(env.deletes, ["edutrack_token"]);
+  assert.ok(text(env.render(AppContent)).includes(tr.t("welcome.heading")));
+  env.unmount();
 });
 
 test("Student dashboard prompts for a class before fetching materials", async () => {
@@ -403,7 +630,7 @@ test("Student dashboard prompts for a class before fetching materials", async ()
   assert.equal(all(tree).some((n) => n.type === "ScrollView"), false);
   assert.equal(env.requests.length, count + 1);
   materials.props.onBack(); tree = env.render(AppContent); classes = find(tree, Classes);
-  classes.props.onBack(); tree = env.render(AppContent);
+  button(tree, tr.t("student.back")).props.onPress(); tree = env.render(AppContent);
   button(tree, tr.t("student.myClasses")).props.onPress(); tree = env.render(AppContent);
   find(tree, Classes).props.onSelectClass(null); assert.ok(find(env.render(AppContent), Classes));
   env.unmount();
@@ -508,7 +735,6 @@ test("Back cancels pending QR and logout prevents late results from crossing Stu
     assert.equal(props.status, "loading");
     return props;
   };
-  const dashboard = env.render(AppContent);
   env.setToken(qrToken);
   let resolvePending;
   const pend = () => env.setResponse(() => new Promise((resolve) => { resolvePending = resolve; }));
@@ -521,11 +747,12 @@ test("Back cancels pending QR and logout prevents late results from crossing Stu
   pend(); open(); await tick();
   const second = env.requests.at(-1).options.signal;
   const stale = resolvePending;
-  await button(dashboard, "Log out").props.onPress();
+  assert.equal(env.hardwareBack(), true);
+  await logOutStudent(env, AppContent);
   assert.equal(second.aborted, true);
 
   button(env.render(AppContent), "Get started").props.onPress();
-  button(env.render(AppContent), "I'm a student").props.onPress();
+  button(env.render(AppContent), "Continue as student ›").props.onPress();
   const inputs = all(env.render(AppContent)).filter((node) => node.type === "TextInput");
   inputs[0].props.onChangeText("NEXT-STUDENT");
   inputs[1].props.onChangeText("test-password");
@@ -567,8 +794,8 @@ test("combined class-selection passes the original object, clears on Back and re
   env.setLocale("si"); tree = env.render(AppContent);
   assert.equal(find(tree, Materials).props.selectedClass, classInfo);
   assert.equal(env.hardwareBack(), true); tree = env.render(AppContent); assert.ok(find(tree, Classes));
-  find(tree, Classes).props.onBack(); tree = env.render(AppContent);
   const tr = env.load("localization/i18n.js").createI18n("si");
+  button(tree, tr.t("student.back")).props.onPress(); tree = env.render(AppContent);
   button(tree, tr.t("materials.title")).props.onPress(); tree = env.render(AppContent);
   assert.equal(find(tree, Materials).props.selectedClass, null);
   assert.equal(env.requests.length, 2);
@@ -633,11 +860,11 @@ test("Retry refetches and a previous Student response cannot replace a new sessi
   await tick();
   const oldSignal = env.requests.at(-1).options.signal;
   env.hardwareBack();
-  await button(env.render(AppContent), "Log out").props.onPress();
+  await logOutStudent(env, AppContent);
   assert.equal(oldSignal.aborted, true);
 
   button(env.render(AppContent), "Get started").props.onPress();
-  button(env.render(AppContent), "I'm a student").props.onPress();
+  button(env.render(AppContent), "Continue as student ›").props.onPress();
   const inputs = all(env.render(AppContent)).filter((n) => n.type === "TextInput");
   inputs[0].props.onChangeText("OTHER-STUDENT");
   inputs[1].props.onChangeText("test-password");
@@ -789,13 +1016,37 @@ test("Materials retries for the selected class and ignores late results after na
   assert.equal(env.hardwareBack(), true);
   readScreen(Classes);
   assert.equal(env.hardwareBack(), true);
-  await button(env.render(AppContent), "Log out").props.onPress();
+  await logOutStudent(env, AppContent);
   assert.equal(pending.options.signal.aborted, true);
   resolveBeforeLogout({ ok: true, json: async () => ({ count: 1, materials: [{ id: "old-session", title: "Old session", classId: "second" }] }) });
   await tick();
   assert.equal(readScreen(Materials), undefined);
   button(env.render(AppContent), "Get started");
   env.unmount();
+});
+
+test("Learning Materials stacks the localized Back action above its heading", () => {
+  const env = environment(), Materials = env.load("components/LearningMaterialsScreen.js").default;
+  let backPresses = 0;
+  for (const locale of ["en", "si"]) {
+    env.setLocale(locale);
+    const tr = env.load("localization/i18n.js").createI18n(locale);
+    const tree = env.render(() => Materials({
+      selectedClass: { name: "Science", grade: 10 },
+      onBack: () => { backPresses++; },
+    }));
+    const [header, list] = tree.props.children;
+    const [back, heading] = header.props.children;
+    assert.equal(header.props.style.flexDirection, "column");
+    assert.ok(header.props.style.gap >= 12 && header.props.style.gap <= 16);
+    assert.equal(header.props.style.paddingHorizontal, list.props.contentContainerStyle.paddingHorizontal);
+    assert.equal(back.props.style.alignSelf, "flex-start");
+    assert.equal(back.props.accessibilityLabel, tr.t("common.back"));
+    const title = all(heading).find((node) => node.props.accessibilityRole === "header");
+    assert.equal(text(title), tr.t("materials.title"));
+    back.props.onPress();
+  }
+  assert.equal(backPresses, 2);
 });
 
 test("Materials shows descriptions and metadata, supports Search and distinguishes empty states", () => {
@@ -987,7 +1238,7 @@ test("Materials cancels PDF transfers on Back and prevents late feedback after l
   assert.equal(env.hardwareBack(), true);
   screen(Classes);
   assert.equal(env.hardwareBack(), true);
-  await button(env.render(AppContent), "Log out").props.onPress();
+  await logOutStudent(env, AppContent);
   assert.equal(native.transfers[1].options.signal.aborted, true);
   finish();
   await laterDownload;

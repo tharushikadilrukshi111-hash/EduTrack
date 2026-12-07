@@ -51,7 +51,7 @@ function setup(saved = null) {
         if (name === "react") return React;
         if (name === "react-native") return { Text: "Text", TextInput: "TextInput", StyleSheet: { create: (s) => s, flatten } };
         if (name === "expo-secure-store") return {
-          getItemAsync: (key) => { assert.equal(key, "edutrack_language"); return read(); },
+          getItemAsync: (key) => key === "edutrack_language_onboarding" ? Promise.resolve("true") : read(),
           setItemAsync: async (key, value) => { assert.equal(key, "edutrack_language"); writes.push(value); },
         };
         if (name === "expo-font") return { useFonts: (assets) => {

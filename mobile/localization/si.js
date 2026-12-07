@@ -14,7 +14,7 @@ export default {
   },
   roles: {
     forLearners: "සිසුන් සඳහා", progress: "සෑම දිනකම ඉදිරියට යන්න.",
-    chooseStudent: "මම ශිෂ්‍යයෙක්", continueTeacher: "ගුරුවරයෙකු ලෙස ඉදිරියට යන්න ›",
+    continueStudent: "ශිෂ්‍යයෙකු ලෙස ඉදිරියට යන්න ›", continueTeacher: "ගුරුවරයෙකු ලෙස ඉදිරියට යන්න ›",
     continueParent: "මව්පියෙකු ලෙස ඉදිරියට යන්න ›", adminAccess: "පරිපාලක ප්‍රවේශය",
     heading: "ඔබේ ඉගෙනුම් අවකාශය", description: "ඔබ EduTrack භාවිත කරන ආකාරය තෝරන්න.",
     student: "ශිෂ්‍ය", studentDescription: "ප්‍රශ්නාවලිවලට පිළිතුරු දෙන්න, ප්‍රතිපෝෂණ කියවන්න, විශ්වාසය ගොඩනඟා ගන්න.",
@@ -63,10 +63,26 @@ export default {
     roleUnavailable: "මෙම භූමිකාව සඳහා ප්‍රවේශය තවම ලබා දී නොමැත.",
   },
   dashboard: {
+    back: "ප්‍රධාන පිටුවට ආපසු", manageStudents: "සිසුන් කළමනාකරණය",
+    manageClasses: "පන්ති කළමනාකරණය", manageMaterials: "ඉගෙනුම් ද්‍රව්‍ය කළමනාකරණය",
     defaultUser: "EduTrack පරිශීලක", roleLabel: "භූමිකාව", identifierLabel: "හඳුනාගැනීමේ අංකය",
     student: "ශිෂ්‍ය ප්‍රධාන පිටුව", teacher: "ගුරු ප්‍රධාන පිටුව", welcome: "ආයුබෝවන්, %{name}!",
     loginSuccessful: "සාර්ථකව පිවිසුණි", loadTeacherData: "ගුරු තොරතුරු ලබා ගන්න", logout: "ඉවත් වන්න",
     comingSoon: "ඔබේ සම්පූර්ණ ප්‍රධාන පිටුව ඉදිරියේදී සකස් කෙරේ.",
+  },
+  studentHome: {
+    home: "මුල් පිටුව",
+    classes: "පන්ති",
+    progress: "ප්‍රගතිය",
+    profile: "පැතිකඩ",
+    nextStep: "ඔබේ ඊළඟ පියවර",
+    nextStepDescription: "ඉගෙනුම් ද්‍රව්‍ය බැලීමට පන්තියක් තෝරන්න.",
+    learningProgress: "ඉගෙනුම් ප්‍රගතිය",
+    quizActivity: "ප්‍රශ්නාවලි ක්‍රියාකාරකම්",
+    quizScores: "ප්‍රශ්නාවලි ලකුණු",
+    continueLearning: "ඉගෙනීම දිගටම කරගෙන යන්න",
+    progressDescription: "ප්‍රශ්නාවලි ක්‍රියාකාරකම් සහ ලකුණු ළඟදීම ලබා ගත හැක.",
+    profileDescription: "පැතිකඩ සැකසුම් ළඟදීම ලබා ගත හැක.",
   },
   student: {
     myClasses: "මගේ පන්ති", myQRCard: "මගේ QR කාඩ්පත", back: "ශිෂ්‍ය ප්‍රධාන පිටුව",
@@ -108,6 +124,11 @@ export default {
   },
   language: {
     label: "භාෂාව", english: "English", sinhala: "සිංහල",
+    welcome: "EduTrack වෙත සාදරයෙන් පිළිගනිමු",
+    choose: "ඔබේ භාෂාව තෝරන්න. පසුව සැකසුම් තුළින් එය වෙනස් කළ හැක.",
+    done: "අවසන්",
+    readFailure: "ඔබේ භාෂා සැකසුම් පූරණය කළ නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
+    onboardingSaveFailure: "ඔබේ භාෂා සැකසුම සුරැකීමට නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න.",
     saveFailure: "භාෂාව දැන් වෙනස් කළත් එය සුරැකීමට නොහැකි විය. නැවත උත්සාහ කිරීමට එය නැවත තෝරන්න.",
   },
 };

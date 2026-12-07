@@ -126,7 +126,7 @@ test("supported codes only and independent translator instances", () => {
 test("initial English, saved Sinhala, reactive translations and stable callbacks", async () => {
   const writes = [];
   const h = harness({
-    getItemAsync: async (key) => { assert.equal(key, "edutrack_language"); return "si"; },
+    getItemAsync: async (key) => ({ edutrack_language: "si", edutrack_language_onboarding: "true" })[key],
     setItemAsync: async (...args) => { writes.push(args); },
   });
   assert.equal(h.render().language, "en");
@@ -148,6 +148,92 @@ test("missing, invalid, or unreadable stored preferences fall back to English", 
     const h = harness({ getItemAsync: async () => { if (saved instanceof Error) throw saved; return saved; } });
     h.render(); await tick(); assert.equal(h.render().language, "en");
   }
+});
+
+test("first launch persists a confirmed choice before marking completion and restores it after restart", async () => {
+  const values = new Map();
+  const writes = [];
+  const store = {
+    getItemAsync: async (key) => values.get(key),
+    setItemAsync: async (key, value) => { writes.push([key, value]); values.set(key, value); },
+  };
+  const first = harness(store);
+  assert.equal(first.render().onboardingStatus, "loading");
+  await tick();
+  const choice = first.render();
+  assert.equal(choice.onboardingStatus, "required");
+  assert.equal(choice.savedLanguage, null);
+  assert.deepEqual(writes, []);
+  assert.equal(await choice.completeOnboarding("si"), true);
+  assert.deepEqual(writes, [["edutrack_language", "si"], ["edutrack_language_onboarding", "true"]]);
+  assert.equal(first.render().onboardingStatus, "complete");
+  first.unmount();
+
+  const restart = harness(store);
+  restart.render();
+  await tick();
+  const restored = restart.render();
+  assert.equal(restored.language, "si");
+  assert.equal(restored.onboardingStatus, "complete");
+  await restored.setLanguage("en");
+  assert.deepEqual(writes.at(-1), ["edutrack_language", "en"]);
+  assert.equal(restart.render().onboardingStatus, "complete");
+  const secondRestart = harness(store);
+  secondRestart.render();
+  await tick();
+  assert.equal(secondRestart.render().language, "en");
+  assert.equal(secondRestart.render().onboardingStatus, "complete");
+});
+
+test("migration preserves a valid saved preference until explicit confirmation", async () => {
+  const writes = [];
+  const h = harness({
+    getItemAsync: async (key) => key === "edutrack_language" ? "si" : null,
+    setItemAsync: async (...args) => { writes.push(args); },
+  });
+  h.render();
+  await tick();
+  const migrated = h.render();
+  assert.equal(migrated.language, "si");
+  assert.equal(migrated.savedLanguage, "si");
+  assert.equal(migrated.onboardingStatus, "required");
+  assert.deepEqual(writes, []);
+  assert.equal(await migrated.completeOnboarding(migrated.savedLanguage), true);
+  assert.deepEqual(writes, [["edutrack_language", "si"], ["edutrack_language_onboarding", "true"]]);
+});
+
+test("onboarding read and write failures are retryable and cannot complete onboarding early", async () => {
+  const writes = [];
+  let readFails = true;
+  let failKey = "edutrack_language";
+  const h = harness({
+    getItemAsync: async (key) => {
+      if (readFails && key === "edutrack_language_onboarding") throw Error("unavailable");
+      return null;
+    },
+    setItemAsync: async (key) => {
+      writes.push(key);
+      if (key === failKey) throw Error("unavailable");
+    },
+  });
+  h.render();
+  await tick();
+  assert.equal(h.render().onboardingStatus, "error");
+  assert.equal(await h.render().completeOnboarding("si"), false);
+  assert.deepEqual(writes, []);
+  readFails = false;
+  await h.render().restorePreferences();
+  assert.equal(h.render().onboardingStatus, "required");
+  assert.equal(await h.render().completeOnboarding("si"), false);
+  assert.deepEqual(writes, ["edutrack_language"]);
+  failKey = "edutrack_language_onboarding";
+  assert.equal(await h.render().completeOnboarding("si"), false);
+  assert.equal(h.render().onboardingStatus, "required");
+  failKey = null;
+  const complete = h.render().completeOnboarding("si");
+  assert.equal(await h.render().completeOnboarding("en"), false);
+  assert.equal(await complete, true);
+  assert.equal(h.render().onboardingStatus, "complete");
 });
 
 test("unsupported setLanguage is rejected without changing UI or storage", async () => {
