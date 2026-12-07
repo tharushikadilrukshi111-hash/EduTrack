@@ -84,6 +84,12 @@ function environment(fileSystem) {
         if (name === "react") return React;
         if (name === "react-native") return native;
         if (name === "expo-file-system" && fileSystem) return fileSystem;
+        if (name === "expo-file-system/legacy") return fileSystem ?? {};
+        if (name === "expo-document-picker") {
+          return {
+            getDocumentAsync: async () => ({ canceled: true, assets: null }),
+          };
+        }
         if (name === "expo-font") return { useFonts: () => [false, null] };
         if (name.endsWith(".ttf")) return name;
         if (name.endsWith("/context/LanguageContext")) return language;
