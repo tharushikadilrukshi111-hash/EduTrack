@@ -169,7 +169,7 @@ async function loginScreen(env, role = "student") {
   let tree = env.render(AppContent);
   button(tree, "Get started").props.onPress();
   tree = env.render(AppContent);
-  if (role === "student") button(tree, "I'm a student").props.onPress();
+  if (role === "student") button(tree, "Continue as student ›").props.onPress();
   else {
     const label = { teacher: "Teacher / Lecturer", parent: "Parent / Guardian", admin: "Administrator access" }[role];
     const option = all(tree).find((n) => n.props.onPress && text(n) === label)
@@ -213,8 +213,20 @@ test("Welcome and role selection update in place in English and Sinhala", async 
   button(tree, translator.t("welcome.getStarted")).props.onPress();
   tree = env.render(AppContent);
   assert.ok(text(tree).includes(translator.t("roles.teacherDescription")));
+  assert.ok(text(button(tree, translator.t("roles.continueStudent"))).includes(translator.t("roles.continueStudent")));
   env.setLocale("en"); tree = env.render(AppContent);
   assert.match(text(tree), /Teach, assess and support your classes/);
+  const student = button(tree, "Continue as student ›");
+  assert.equal(student.props.accessibilityRole, "button");
+  const studentLink = all(student).find((node) => node.type === "Text" && text(node) === "Continue as student ›");
+  for (const label of ["Continue as educator ›", "Continue as parent ›"]) {
+    const card = all(tree).find((node) => node.type === "TouchableOpacity" && text(node).includes(label));
+    const link = all(card).find((node) => node.type === "Text" && text(node) === label);
+    assert.equal(student.props.style, card.props.style);
+    assert.equal(studentLink.props.style, link.props.style);
+  }
+  student.props.onPress();
+  assert.ok(text(env.render(AppContent)).includes("Student sign in"));
   assert.equal(env.requests.length, 0);
 });
 
@@ -740,7 +752,7 @@ test("Back cancels pending QR and logout prevents late results from crossing Stu
   assert.equal(second.aborted, true);
 
   button(env.render(AppContent), "Get started").props.onPress();
-  button(env.render(AppContent), "I'm a student").props.onPress();
+  button(env.render(AppContent), "Continue as student ›").props.onPress();
   const inputs = all(env.render(AppContent)).filter((node) => node.type === "TextInput");
   inputs[0].props.onChangeText("NEXT-STUDENT");
   inputs[1].props.onChangeText("test-password");
@@ -852,7 +864,7 @@ test("Retry refetches and a previous Student response cannot replace a new sessi
   assert.equal(oldSignal.aborted, true);
 
   button(env.render(AppContent), "Get started").props.onPress();
-  button(env.render(AppContent), "I'm a student").props.onPress();
+  button(env.render(AppContent), "Continue as student ›").props.onPress();
   const inputs = all(env.render(AppContent)).filter((n) => n.type === "TextInput");
   inputs[0].props.onChangeText("OTHER-STUDENT");
   inputs[1].props.onChangeText("test-password");

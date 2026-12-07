@@ -14,7 +14,7 @@ export default {
   },
   roles: {
     forLearners: "FOR LEARNERS", progress: "Make progress, every day.",
-    chooseStudent: "I'm a student", continueTeacher: "Continue as educator ›",
+    continueStudent: "Continue as student ›", continueTeacher: "Continue as educator ›",
     continueParent: "Continue as parent ›", adminAccess: "Administrator access",
     heading: "Your learning space", description: "Choose how you use EduTrack.",
     student: "Student", studentDescription: "Take quizzes, revisit feedback and build confidence.",

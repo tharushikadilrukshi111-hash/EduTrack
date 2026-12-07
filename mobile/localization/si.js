@@ -14,7 +14,7 @@ export default {
   },
   roles: {
     forLearners: "සිසුන් සඳහා", progress: "සෑම දිනකම ඉදිරියට යන්න.",
-    chooseStudent: "මම ශිෂ්‍යයෙක්", continueTeacher: "ගුරුවරයෙකු ලෙස ඉදිරියට යන්න ›",
+    continueStudent: "ශිෂ්‍යයෙකු ලෙස ඉදිරියට යන්න ›", continueTeacher: "ගුරුවරයෙකු ලෙස ඉදිරියට යන්න ›",
     continueParent: "මව්පියෙකු ලෙස ඉදිරියට යන්න ›", adminAccess: "පරිපාලක ප්‍රවේශය",
     heading: "ඔබේ ඉගෙනුම් අවකාශය", description: "ඔබ EduTrack භාවිත කරන ආකාරය තෝරන්න.",
     student: "ශිෂ්‍ය", studentDescription: "ප්‍රශ්නාවලිවලට පිළිතුරු දෙන්න, ප්‍රතිපෝෂණ කියවන්න, විශ්වාසය ගොඩනඟා ගන්න.",

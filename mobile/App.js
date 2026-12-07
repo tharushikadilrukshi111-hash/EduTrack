@@ -833,7 +833,12 @@ role === "teacher" &&
                   {t("roles.description")}
                 </LocalizedText>
 
-                <View style={styles.roleCard}>
+                <TouchableOpacity
+                  style={styles.roleCard}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("roles.continueStudent")}
+                  onPress={() => chooseRole("student")}
+                >
                   <LocalizedText style={styles.studentSmall}>
                     {t("roles.forLearners")}
                   </LocalizedText>
@@ -846,12 +851,10 @@ role === "teacher" &&
                     {t("roles.studentDescription")}
                   </LocalizedText>
 
-                  <Button
-                    title={t("roles.chooseStudent")}
-                    light
-                    onPress={() => chooseRole("student")}
-                  />
-                </View>
+                  <LocalizedText style={styles.link}>
+                    {t("roles.continueStudent")}
+                  </LocalizedText>
+                </TouchableOpacity>
 
                 <TouchableOpacity
                   style={styles.roleCard}
