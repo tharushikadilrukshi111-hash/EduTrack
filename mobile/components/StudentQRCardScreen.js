@@ -2,16 +2,13 @@ import React from "react";
 import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useLanguage } from "../context/LanguageContext";
 import { LocalizedText } from "./LocalizedTypography";
-import LanguageSwitcher from "./LanguageSwitcher";
+import StudentTextAction from "./StudentTextAction";
 
-export default function StudentQRCardScreen({ status, student, qrImage, errorKey, onBack, onRetry, onImageError }) {
+export default function StudentQRCardScreen({ status, student, qrImage, errorKey, onBack, backLabel, onRetry, onImageError }) {
   const { t } = useLanguage();
   return (
     <View>
-      <LanguageSwitcher />
-      <TouchableOpacity onPress={onBack} accessibilityRole="button" style={styles.back}>
-        <LocalizedText style={styles.backText}>‹ {t("student.back")}</LocalizedText>
-      </TouchableOpacity>
+      <StudentTextAction back label={backLabel || t("student.back")} onPress={onBack} />
       <LocalizedText style={styles.title} accessibilityRole="header">{t("student.myQRCard")}</LocalizedText>
       <LocalizedText style={styles.description}>{t("student.cardDescription")}</LocalizedText>
 
@@ -61,8 +58,6 @@ export default function StudentQRCardScreen({ status, student, qrImage, errorKey
 }
 
 const styles = StyleSheet.create({
-  back: { minHeight: 48, justifyContent: "center", marginBottom: 12 },
-  backText: { color: "#078692", fontSize: 14, fontWeight: "700" },
   title: { color: "#173B64", fontSize: 27, fontWeight: "800", marginBottom: 12 },
   description: { color: "#718198", fontSize: 13, lineHeight: 21, marginBottom: 24 },
   card: {
