@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { LanguageProvider, useLanguage } from "./context/LanguageContext";
-import LanguageSwitcher from "./components/LanguageSwitcher";
+import LanguageOnboarding from "./components/LanguageOnboarding";
+import LanguageSettings from "./components/LanguageSettings";
 import { SinhalaFontProvider } from "./components/SinhalaTypography";
 import {
   LocalizedText,
@@ -100,7 +101,7 @@ export default function App() {
 }
 
 function AppContent() {
-  const { t } = useLanguage();
+  const { t, onboardingStatus } = useLanguage();
   const [page, setPage] = useState("checkingSession");
   const [materialClass, setMaterialClass] = useState(null);
   const [role, setRole] = useState("student");
@@ -621,6 +622,8 @@ function AppContent() {
   const visiblePdfState = pdfState?.scope.materials === listedMaterials && isCurrentPdfScope(pdfState?.scope)
     ? pdfState : null;
 
+  if (onboardingStatus !== "complete") return <LanguageOnboarding />;
+
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
@@ -644,7 +647,7 @@ role === "teacher" &&
     {page === "studentList" && (
       <>
         <Button
-          title="Back to Dashboard"
+          title={t("dashboard.back")}
           light
           onPress={() => setPage("dashboard")}
         />
@@ -664,7 +667,7 @@ role === "teacher" &&
     {page === "classList" && (
       <>
         <Button
-          title="Back to Dashboard"
+          title={t("dashboard.back")}
           light
           onPress={() => setPage("dashboard")}
         />
@@ -732,7 +735,7 @@ role === "teacher" &&
 
             {page === "sessionError" && (
               <View>
-                <LanguageSwitcher />
+                <LanguageSettings />
                 <LocalizedText style={styles.errorText}>
                   {sessionError ? t(sessionError) : ""}
                 </LocalizedText>
@@ -752,7 +755,7 @@ role === "teacher" &&
 
             {page === "welcome" && (
               <View>
-                <LanguageSwitcher />
+                <LanguageSettings />
                 <LocalizedText style={styles.tag}>
                   {t("welcome.tagline")}
                 </LocalizedText>
@@ -787,6 +790,7 @@ role === "teacher" &&
 
             {page === "roles" && (
               <View>
+                <LanguageSettings />
                 <LocalizedText
                   style={styles.back}
                   onPress={() => setPage("welcome")}
@@ -862,7 +866,7 @@ role === "teacher" &&
 
             {page === "login" && (
               <View>
-                <LanguageSwitcher />
+                <LanguageSettings />
                 <LocalizedText
                   style={styles.back}
                   onPress={() => {
@@ -1025,7 +1029,7 @@ role === "teacher" &&
               user.role === role &&
               role === "teacher" && (
                 <View>
-                  <LanguageSwitcher />
+                  <LanguageSettings />
                   <Text style={styles.tag}>EDUTRACK</Text>
 
                   <LocalizedText style={styles.bigTitle}>
@@ -1106,17 +1110,17 @@ role === "teacher" &&
   </LocalizedText>
 
   <Button
-    title="Manage Students"
+    title={t("dashboard.manageStudents")}
     onPress={() => setPage("studentList")}
   />
 
   <Button
-    title="Manage Classes"
+    title={t("dashboard.manageClasses")}
     onPress={() => setPage("classList")}
   />
 
   <Button
-  title="Manage Materials"
+  title={t("dashboard.manageMaterials")}
   onPress={() => setPage("materialManagement")}
   />
 

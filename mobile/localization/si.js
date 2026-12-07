@@ -63,6 +63,8 @@ export default {
     roleUnavailable: "මෙම භූමිකාව සඳහා ප්‍රවේශය තවම ලබා දී නොමැත.",
   },
   dashboard: {
+    back: "ප්‍රධාන පිටුවට ආපසු", manageStudents: "සිසුන් කළමනාකරණය",
+    manageClasses: "පන්ති කළමනාකරණය", manageMaterials: "ඉගෙනුම් ද්‍රව්‍ය කළමනාකරණය",
     defaultUser: "EduTrack පරිශීලක", roleLabel: "භූමිකාව", identifierLabel: "හඳුනාගැනීමේ අංකය",
     student: "ශිෂ්‍ය ප්‍රධාන පිටුව", teacher: "ගුරු ප්‍රධාන පිටුව", welcome: "ආයුබෝවන්, %{name}!",
     loginSuccessful: "සාර්ථකව පිවිසුණි", loadTeacherData: "ගුරු තොරතුරු ලබා ගන්න", logout: "ඉවත් වන්න",

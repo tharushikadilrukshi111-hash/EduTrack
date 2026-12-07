@@ -63,6 +63,8 @@ export default {
     roleUnavailable: "Access for this role is not available yet.",
   },
   dashboard: {
+    back: "Back to Dashboard", manageStudents: "Manage Students",
+    manageClasses: "Manage Classes", manageMaterials: "Manage Materials",
     defaultUser: "EduTrack user", roleLabel: "Role", identifierLabel: "Identifier",
     student: "Student dashboard", teacher: "Teacher dashboard", welcome: "Welcome, %{name}!",
     loginSuccessful: "Login successful", loadTeacherData: "Load Teacher Data", logout: "Log out",
