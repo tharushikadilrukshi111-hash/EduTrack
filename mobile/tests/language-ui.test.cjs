@@ -23,7 +23,7 @@ function environment(fileSystem) {
     Fragment: "Fragment",
     createElement: (type, props, ...children) => {
       const merged = { ...props, ...(children.length ? { children } : {}) };
-      if (["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "StudentDashboard", "StudentTextAction"].includes(type.name)) return type(merged);
+      if (["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "StudentDashboard", "StudentTextAction", "PasswordInput"].includes(type.name)) return type(merged);
       return { type, props: merged };
     },
     createContext: (value) => ({ value, Provider: "Provider" }),
@@ -95,6 +95,7 @@ function environment(fileSystem) {
       require(name) {
         if (name === "react") return React;
         if (name === "react-native") return native;
+        if (name === "@expo/vector-icons/Ionicons") return "Ionicons";
         if (name === "react-native-safe-area-context") return { SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeAreaView" };
         if (name === "expo-file-system" && fileSystem) return fileSystem;
         if (name === "expo-file-system/legacy") return fileSystem ?? {};
@@ -277,8 +278,11 @@ test("Login switching preserves inputs, role, password visibility and local vali
   inputs = all(tree).filter((n) => n.type === "TextInput");
   assert.equal(inputs[0].props.value, "ET-TEST"); assert.equal(inputs[1].props.value, "test-password");
   assert.equal(inputs[1].props.secureTextEntry, true);
-  all(tree).find((n) => n.props.onPress && text(n) === "Show password").props.onPress();
-  tree = env.render(AppContent); assert.equal(all(tree).filter((n) => n.type === "TextInput")[1].props.secureTextEntry, false);
+  button(tree, "Show password").props.onPress();
+  tree = env.render(AppContent);
+  const visibleInput = all(tree).filter((n) => n.type === "TextInput")[1];
+  assert.equal(visibleInput.props.secureTextEntry, false);
+  assert.equal(visibleInput.props.value, "test-password");
   assert.equal(env.requests.length, 0);
   await button(tree, "Sign in").props.onPress(); tree = env.render(AppContent);
   assert.equal(JSON.parse(env.requests[0].options.body).role, "student");
@@ -294,6 +298,16 @@ test("all role selections keep internal codes; Teacher login/logout retain token
     env.setLocale("si"); tree = env.render(AppContent);
     const tr = env.load("localization/i18n.js").createI18n("si");
     assert.ok(text(tree).includes(tr.t(`login.${role}Title`)));
+    assert.equal(all(tree).filter((n) => n.type === "TextInput")[1].props.secureTextEntry, true);
+    const show = button(tree, tr.t("login.showPassword"));
+    assert.ok(show.props.style.width >= 44 && show.props.style.minHeight >= 44);
+    assert.equal(all(show).find((n) => n.type === "Ionicons").props.name, "eye-outline");
+    show.props.onPress();
+    tree = env.render(AppContent);
+    const visible = all(tree).filter((n) => n.type === "TextInput")[1];
+    assert.equal(visible.props.secureTextEntry, false);
+    assert.equal(visible.props.value, "test-password");
+    assert.equal(all(button(tree, tr.t("login.hidePassword"))).find((n) => n.type === "Ionicons").props.name, "eye-off-outline");
     env.setResponse({ ok: true, json: async () => ({ token: "test-token", user: { id: "test-user", role, name: "Test", identifier: "test" } }) });
     await button(tree, tr.t("login.signIn")).props.onPress();
     tree = env.render(AppContent);
@@ -309,6 +323,81 @@ test("all role selections keep internal codes; Teacher login/logout retain token
       assert.ok(text(tree).includes(tr.t("auth.roleUnavailable")));
     }
   }
+});
+
+test("Teacher Student Management offers approval only on manageable rows and reveals the issued code privately", async () => {
+  const env = environment(), { AppContent } = await authenticatedDashboard(env, "teacher");
+  const StudentList = env.load("screens/teacher/StudentListScreen.js").default;
+  button(env.render(AppContent), "Manage Students").props.onPress();
+  const screen = all(env.render(AppContent)).find((node) => node.type === StudentList);
+  const render = () => env.render(() => StudentList(screen.props), 100);
+  const list = (tree) => all(tree).find((node) => node.type === "FlatList").props;
+  const own = { id: "own", registrationNumber: "EDU-2026-0001", activationStatus: "pending", canApprove: true };
+  const other = { id: "other", registrationNumber: "EDU-2026-0002", activationStatus: "pending", canApprove: false };
+  const code = "abcdefghijklmnopqrstuv";
+  env.setResponse((url) => ({
+    ok: true, json: async () => url.endsWith("/approval") ? { code } : { students: [own, other] },
+  }));
+  render();
+  await tick();
+  let tree = render();
+  let rows = list(tree);
+  const [ownRow, otherRow] = rows.data.map((item) => rows.renderItem({ item }));
+  assert.equal(all(otherRow).some((node) => node.props.accessibilityLabel === "Approve and issue code"), false);
+  assert.equal(text(tree).includes(code), false);
+  await button(ownRow, "Approve and issue code").props.onPress();
+  const request = env.requests.at(-1);
+  assert.match(request.url, /\/api\/students\/own\/approval$/);
+  assert.equal(request.options.headers.Authorization, "Bearer test-token");
+  tree = render();
+  rows = list(tree);
+  assert.equal(rows.data[0].activationStatus, "approved");
+  assert.ok(text(tree).includes(code));
+  button(tree, "Done").props.onPress();
+  assert.equal(text(render()).includes(code), false);
+  env.unmount();
+});
+
+test("Student activation checks confirmation, keeps separate eye controls and returns to sign-in", async () => {
+  const env = environment(), AppContent = await loginScreen(env);
+  const Activation = env.load("components/StudentActivationScreen.js").default;
+  const login = env.render(AppContent);
+  all(login).find((node) => node.props.onPress &&
+    text(node) === "First visit? Activate your student account").props.onPress();
+  const screen = all(env.render(AppContent)).find((node) => node.type === Activation);
+  const render = () => env.render(() => Activation(screen.props), 100);
+  const inputs = (tree) => all(tree).filter((node) => node.type === "TextInput");
+  let tree = render();
+  const [registration, code, password, confirm] = inputs(tree);
+  registration.props.onChangeText("edu-2026-0001");
+  code.props.onChangeText("abcdefghijklmnopqrstuv");
+  password.props.onChangeText("private-password");
+  confirm.props.onChangeText("mismatch");
+  tree = render();
+  await button(tree, "Activate account").props.onPress();
+  assert.match(text(render()), /passwords do not match/);
+  assert.equal(env.requests.length, 0);
+  env.setLocale("si");
+  const tr = env.load("localization/i18n.js").createI18n("si");
+  tree = render();
+  const eyes = all(tree).filter((node) => node.props.accessibilityLabel === tr.t("login.showPassword"));
+  assert.equal(eyes.length, 2);
+  eyes[1].props.onPress();
+  tree = render();
+  assert.deepEqual(inputs(tree).slice(2).map((node) => [node.props.value, node.props.secureTextEntry]),
+    [["private-password", true], ["mismatch", false]]);
+  inputs(tree)[3].props.onChangeText("private-password");
+  env.setResponse({ ok: false, status: 403 });
+  await button(render(), tr.t("activation.submit")).props.onPress();
+  assert.ok(text(render()).includes(tr.t("activation.unavailable")));
+  env.setResponse({ ok: true });
+  await button(render(), tr.t("activation.submit")).props.onPress();
+  assert.match(env.requests.at(-1).url, /\/api\/auth\/student-activation$/);
+  const signIn = env.render(AppContent);
+  assert.equal(inputs(signIn)[0].props.value, "EDU-2026-0001");
+  assert.equal(inputs(signIn)[1].props.value, "");
+  assert.equal(env.writes.length, 0);
+  env.unmount();
 });
 
 async function authenticatedDashboard(env, role, id = "test-user") {

@@ -3,6 +3,8 @@ import * as SecureStore from "expo-secure-store";
 import { LanguageProvider, useLanguage } from "./context/LanguageContext";
 import LanguageOnboarding from "./components/LanguageOnboarding";
 import LanguageSettings from "./components/LanguageSettings";
+import PasswordInput from "./components/PasswordInput";
+import StudentActivationScreen from "./components/StudentActivationScreen";
 import { SinhalaFontProvider } from "./components/SinhalaTypography";
 import {
   LocalizedText,
@@ -108,7 +110,6 @@ function AppContent() {
   const [role, setRole] = useState("student");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [user, setUser] = useState(null);
@@ -235,6 +236,13 @@ function AppContent() {
   }, [user?.id, user?.role]);
 
   useEffect(() => {
+    if (page === "studentActivation") {
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        setPage("login");
+        return true;
+      });
+      return () => subscription.remove();
+    }
     if (
       !["myClasses", "studentQRCard", "learningMaterials", "studentProgress", "studentProfile"].includes(page) ||
       role !== "student" ||
@@ -329,7 +337,6 @@ function AppContent() {
     setIdentifier("");
     setPassword("");
     setError("");
-    setVisible(false);
     setPage("login");
   }
 
@@ -952,24 +959,16 @@ role === "teacher" &&
                 <LocalizedText style={styles.fieldLabel}>
                   {t("login.password")}
                 </LocalizedText>
-                <LocalizedTextInput
+                <PasswordInput
                   style={styles.input}
                   placeholder={t("login.passwordPlaceholder")}
                   value={password}
                   onChangeText={setPassword}
-                  secureTextEntry={!visible}
-                  autoCapitalize="none"
+                  accessibilityLabel={t("login.password")}
                 />
 
                 <LocalizedText style={styles.small}>
                   {t("login.passwordHint")}
-                </LocalizedText>
-
-                <LocalizedText
-                  style={styles.link}
-                  onPress={() => setVisible(!visible)}
-                >
-                  {t(visible ? "login.hidePassword" : "login.showPassword")}
                 </LocalizedText>
 
                 <LocalizedText
@@ -1002,15 +1001,34 @@ role === "teacher" &&
 
                 <LocalizedText
                   style={styles.link}
-                  onPress={() =>
-                    Alert.alert(
+                  onPress={() => {
+                    if (role === "student") {
+                      if (loading) return;
+                      setPassword("");
+                      setError("");
+                      setPage("studentActivation");
+                    } else Alert.alert(
                       t("login.comingSoon"),
                       t("login.activationUnavailable"),
-                    )
-                  }
+                    );
+                  }}
                 >
                   {t(info.help)}
                 </LocalizedText>
+              </View>
+            )}
+
+            {page === "studentActivation" && role === "student" && (
+              <View>
+                <LanguageSettings />
+                <StudentActivationScreen apiUrl={API_URL}
+                  onBack={() => setPage("login")}
+                  onActivated={(registrationNumber) => {
+                    setIdentifier(registrationNumber);
+                    setPage("login");
+                    Alert.alert(t("activation.successTitle"), t("activation.success"));
+                  }}
+                />
               </View>
             )}
 
