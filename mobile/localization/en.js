@@ -108,6 +108,11 @@ export default {
   },
   language: {
     label: "Language", english: "English", sinhala: "සිංහල",
+    welcome: "Welcome to EduTrack",
+    choose: "Choose your language. You can change it later in Settings.",
+    done: "Done",
+    readFailure: "We couldn’t load your language settings. Please try again.",
+    onboardingSaveFailure: "We couldn’t save your language setup. Please try again.",
     saveFailure: "Language changed for now, but could not be saved. Please select it again to retry.",
   },
 };
