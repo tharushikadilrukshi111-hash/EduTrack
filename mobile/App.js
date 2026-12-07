@@ -124,6 +124,7 @@ function AppContent() {
   const [sessionError, setSessionError] = useState("");
   const sessionCheck = useRef(0);
   const qrRequest = useRef(null);
+  const qrReturnPage = useRef("dashboard");
   const [qrResult, setQrResult] = useState(null);
   const [qrAttempt, setQrAttempt] = useState(0);
   const studentId =
@@ -234,7 +235,7 @@ function AppContent() {
 
   useEffect(() => {
     if (
-      !["myClasses", "studentQRCard", "learningMaterials"].includes(page) ||
+      !["myClasses", "studentQRCard", "learningMaterials", "studentProgress", "studentProfile"].includes(page) ||
       role !== "student" ||
       user?.role !== "student"
     )
@@ -508,11 +509,18 @@ function AppContent() {
     setSelectedClass(null);
     setClassList(null);
     setMaterialList(null);
-    setPage(page === "learningMaterials" ? "myClasses" : "dashboard");
+    if (page === "studentQRCard") {
+      setPage(qrReturnPage.current);
+    } else {
+      setPage(page === "learningMaterials" ? "myClasses" : "dashboard");
+    }
   }
 
   function openStudentPage(nextPage) {
-    if (role !== "student" || user?.role !== "student") return;
+    if (role !== "student" || user?.role !== "student" || page === nextPage) return;
+    if (nextPage === "studentQRCard") {
+      qrReturnPage.current = page === "studentProfile" ? page : "dashboard";
+    }
     setSelectedClass(null);
     setClassList(null);
     setPage(nextPage);
@@ -703,7 +711,26 @@ role === "teacher" &&
 
 
   </View>
-) : showLearningMaterials ? (
+) : studentId && ["dashboard", "myClasses", "studentProgress", "studentProfile"].includes(page) ? (
+          <StudentDashboard
+            student={user}
+            page={page}
+            onNavigate={openStudentPage}
+            onBack={goBackFromStudentPage}
+            onLogout={logOut}
+            onMyClasses={() => openStudentPage("myClasses")}
+            onMyQRCard={() => openStudentPage("studentQRCard")}
+            onLearningMaterials={() => openStudentPage("learningMaterials")}
+          >
+            {page === "myClasses" && (
+              <MyClassesScreen
+                {...(classResult || { status: "loading" })}
+                onRetry={() => setClassAttempt(classAttempt + 1)}
+                onSelectClass={selectStudentClass}
+              />
+            )}
+          </StudentDashboard>
+        ) : showLearningMaterials ? (
           <View style={styles.materialsScreen}>
               <LearningMaterialsScreen
                 key={selectedClass?.id || "unselected"}
@@ -983,33 +1010,6 @@ role === "teacher" &&
               </View>
             )}
 
-            {page === "dashboard" &&
-              user &&
-              user.role === role &&
-              role === "student" && (
-                <StudentDashboard
-                  student={user}
-                  onLogout={logOut}
-                  onMyClasses={() => openStudentPage("myClasses")}
-                  onMyQRCard={() => openStudentPage("studentQRCard")}
-                  onLearningMaterials={() =>
-                    openStudentPage("learningMaterials")
-                  }
-                />
-              )}
-
-            {page === "myClasses" &&
-              user &&
-              user.role === role &&
-              role === "student" && (
-                <MyClassesScreen
-                  {...(classResult || { status: "loading" })}
-                  onBack={goBackFromStudentPage}
-                  onRetry={() => setClassAttempt(classAttempt + 1)}
-                  onSelectClass={selectStudentClass}
-                />
-              )}
-
             {page === "studentQRCard" &&
               user &&
               user.role === role &&
@@ -1017,6 +1017,7 @@ role === "teacher" &&
                 <StudentQRCardScreen
                   {...(currentQr?.result || { status: "loading" })}
                   onBack={goBackFromStudentPage}
+                  backLabel={t(qrReturnPage.current === "studentProfile" ? "studentHome.profile" : "student.back")}
                   onRetry={() => setQrAttempt(qrAttempt + 1)}
                   onImageError={() => setQrResult((previous) => currentQr && previous === currentQr
                     ? { ...previous, result: { status: "error", errorKey: "student.qrInvalid" } }
