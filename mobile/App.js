@@ -38,6 +38,7 @@ import {
 import StudentListScreen from "./screens/teacher/StudentListScreen";
 import AddStudentScreen from "./screens/teacher/AddStudentScreen";
 import ClassListScreen from "./screens/teacher/ClassListScreen";
+import AddClassScreen from "./screens/teacher/AddClassScreen";
 import MaterialManagementScreen from "./screens/teacher/MaterialManagementScreen";
 import UploadMaterialScreen from "./screens/teacher/UploadMaterialScreen";
 
