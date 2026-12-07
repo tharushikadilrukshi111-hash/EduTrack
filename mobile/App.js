@@ -832,8 +832,8 @@ role === "teacher" &&
                   {t("roles.description")}
                 </LocalizedText>
 
-                <View style={styles.studentCard}>
-                  <LocalizedText style={styles.whiteSmall}>
+                <View style={styles.roleCard}>
+                  <LocalizedText style={styles.studentSmall}>
                     {t("roles.forLearners")}
                   </LocalizedText>
 
@@ -841,7 +841,7 @@ role === "teacher" &&
                     {t("roles.progress")}
                   </LocalizedText>
 
-                  <LocalizedText style={styles.whiteSmall}>
+                  <LocalizedText style={[styles.studentSmall, styles.studentDescription]}>
                     {t("roles.studentDescription")}
                   </LocalizedText>
 
@@ -1232,23 +1232,20 @@ const styles = StyleSheet.create({
     marginBottom: 18,
     marginTop: 8,
   },
-  studentCard: {
-    backgroundColor: BLUE,
-    borderRadius: 18,
-    padding: 20,
-    marginBottom: 15,
-  },
   studentTitle: {
-    color: "#FFFFFF",
+    color: BLUE,
     fontSize: 23,
     fontWeight: "800",
     marginVertical: 11,
   },
-  whiteSmall: {
-    color: "#E0F1FA",
+  studentSmall: {
+    color: BLUE,
     fontSize: 12,
     lineHeight: 19,
     marginBottom: 8,
+  },
+  studentDescription: {
+    color: "#536781",
   },
   roleCard: {
     backgroundColor: "#FFFFFF",
