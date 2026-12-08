@@ -1,5 +1,4 @@
-@'
-require('dotenv').config();
+﻿require('dotenv').config();
 
 const express = require('express');
 const mongoose = require('mongoose');
@@ -211,4 +210,3 @@ start().catch(error => {
   console.error(error.message);
   process.exit(1);
 });
-'@ | Set-Content -Path server.js -Encoding utf8

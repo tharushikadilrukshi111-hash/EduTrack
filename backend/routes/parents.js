@@ -1,5 +1,4 @@
-@'
-const express = require('express');
+﻿const express = require('express');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
@@ -261,4 +260,3 @@ router.delete('/:parentId/children/:studentId', async (req, res) => {
 });
 
 module.exports = router;
-'@ | Set-Content -Path routes\parents.js -Encoding utf8

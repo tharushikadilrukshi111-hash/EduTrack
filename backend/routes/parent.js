@@ -1,5 +1,4 @@
-@'
-const express = require('express');
+﻿const express = require('express');
 const mongoose = require('mongoose');
 
 const Student = require('../models/Student');
@@ -133,4 +132,3 @@ router.get('/children/:studentId/payments', async (req, res) => {
 });
 
 module.exports = router;
-'@ | Set-Content -Path routes\parent.js -Encoding utf8
