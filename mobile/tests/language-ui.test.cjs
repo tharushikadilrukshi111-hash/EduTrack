@@ -23,7 +23,7 @@ function environment(fileSystem) {
     Fragment: "Fragment",
     createElement: (type, props, ...children) => {
       const merged = { ...props, ...(children.length ? { children } : {}) };
-      if (["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "StudentDashboard", "StudentTextAction", "PasswordInput"].includes(type.name)) return type(merged);
+      if (["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "StudentDashboard", "StudentTextAction", "PasswordInput", "RoleCards"].includes(type.name)) return type(merged);
       return { type, props: merged };
     },
     createContext: (value) => ({ value, Provider: "Provider" }),
@@ -172,7 +172,7 @@ async function loginScreen(env, role = "student") {
   tree = env.render(AppContent);
   if (role === "student") button(tree, "Continue as student ›").props.onPress();
   else {
-    const label = { teacher: "Teacher / Lecturer", parent: "Parent / Guardian", admin: "Administrator access" }[role];
+    const label = { teacher: "Teacher / Lecturer", parent: "Parent / Guardian", admin: "Administrator" }[role];
     const option = all(tree).find((n) => n.props.onPress && text(n) === label)
       || all(tree).find((n) => n.type === "TouchableOpacity" && text(n).includes(label));
     assert.ok(option); option.props.onPress();
@@ -220,12 +220,25 @@ test("Welcome and role selection update in place in English and Sinhala", async 
   const student = button(tree, "Continue as student ›");
   assert.equal(student.props.accessibilityRole, "button");
   const studentLink = all(student).find((node) => node.type === "Text" && text(node) === "Continue as student ›");
-  for (const label of ["Continue as educator ›", "Continue as parent ›"]) {
-    const card = all(tree).find((node) => node.type === "TouchableOpacity" && text(node).includes(label));
+  const cards = [
+    ["Continue as student ›", "Student", "school-outline"],
+    ["Continue as educator ›", "Teacher / Lecturer", "easel-outline"],
+    ["Continue as parent ›", "Parent / Guardian", "people-outline"],
+    ["Continue as administrator ›", "Administrator", "shield-checkmark-outline"],
+  ];
+  const roleCards = all(tree).filter((node) => node.type === "TouchableOpacity" && node.props.accessibilityRole === "button" &&
+    all(node).some((child) => child.type === "Ionicons"));
+  assert.equal(roleCards.length, 4);
+  cards.forEach(([label, title, icon], i) => {
+    const card = roleCards[i];
+    assert.equal(card.props.accessibilityLabel, label);
+    assert.ok(text(card).includes(title));
+    assert.equal(all(card).find((node) => node.type === "Ionicons").props.name, icon);
     const link = all(card).find((node) => node.type === "Text" && text(node) === label);
     assert.equal(student.props.style, card.props.style);
     assert.equal(studentLink.props.style, link.props.style);
-  }
+  });
+  assert.doesNotMatch(text(tree), /Administrator access/);
   student.props.onPress();
   assert.ok(text(env.render(AppContent)).includes("Student sign in"));
   assert.equal(env.requests.length, 0);
@@ -283,6 +296,7 @@ test("Login switching preserves inputs, role, password visibility and local vali
   const visibleInput = all(tree).filter((n) => n.type === "TextInput")[1];
   assert.equal(visibleInput.props.secureTextEntry, false);
   assert.equal(visibleInput.props.value, "test-password");
+  assert.equal(all(tree).some((n) => typeof n.props.onPress === "function" && text(n) === "Show password"), false);
   assert.equal(env.requests.length, 0);
   await button(tree, "Sign in").props.onPress(); tree = env.render(AppContent);
   assert.equal(JSON.parse(env.requests[0].options.body).role, "student");
@@ -318,6 +332,10 @@ test("all role selections keep internal codes; Teacher login/logout retain token
       await button(tree, tr.t("dashboard.logout")).props.onPress();
       assert.deepEqual(env.deletes, ["edutrack_token"]);
       assert.ok(text(env.render(AppContent)).includes(tr.t("welcome.heading")));
+    } else if (role === "admin") {
+      assert.equal(JSON.parse(env.requests[0].options.body).role, "admin");
+      assert.equal(env.writes[0][0], "edutrack_token");
+      assert.ok(all(tree).some((n) => n.type?.name === "AdminArea" && n.props.page === "dashboard"));
     } else {
       assert.equal(env.requests.length, 0);
       assert.ok(text(tree).includes(tr.t("auth.roleUnavailable")));
@@ -515,7 +533,8 @@ test("restoration validates supported roles; Teacher expiry clears only authenti
     assert.equal(all(tree).some((n) => n.props.title === "Log out"), role === "teacher");
     assert.equal(all(tree).some((n) => n.props.accessibilityRole === "tab" &&
       n.props.accessibilityLabel === "Home" && n.props.accessibilityState.selected), role === "student");
-    if (["parent", "admin"].includes(role)) assert.match(text(tree), /Could not verify/);
+    assert.equal(all(tree).some((n) => n.type?.name === "AdminArea"), role === "admin");
+    if (role === "parent") assert.match(text(tree), /Could not verify/);
   }
   const env = environment(), { AppContent } = await authenticatedDashboard(env, "teacher");
   env.setLocale("si"); const tr = env.load("localization/i18n.js").createI18n("si");
@@ -1409,4 +1428,30 @@ test("Materials cards localize PDF actions and downloaded filtering uses saved I
   assert.ok(text(card).includes(sinhala.t("materials.openPdf")));
   all(card).find((node) => node.type === "Pressable").props.onPress();
   assert.equal(opened[0], material);
+});
+
+test("admin pages: App.js hands every admin page to AdminArea through page state", async () => {
+  const env = environment(), { AppContent, user } = await authenticatedDashboard(env, "admin", "admin-id");
+  const area = () => all(env.render(AppContent)).find((n) => n.type?.name === "AdminArea");
+  assert.equal(JSON.parse(env.requests[0].options.body).role, "admin");
+  assert.equal(area().props.page, "dashboard");
+  assert.equal(area().props.user.id, user.id);
+
+  const { ADMIN_PAGES } = env.load("screens/admin/AdminArea.js");
+  for (const page of ADMIN_PAGES) {
+    area().props.onNavigate(page);
+    assert.equal(area().props.page, page);
+  }
+  // A student page is not an admin page, so AdminArea is not shown for it
+  area().props.onNavigate("myClasses");
+  assert.equal(area(), undefined);
+  assert.equal(env.requests.length, 1);
+});
+
+test("admin logout from AdminArea clears the session and returns to Welcome", async () => {
+  const env = environment(), { AppContent } = await authenticatedDashboard(env, "admin", "admin-id");
+  const area = all(env.render(AppContent)).find((n) => n.type?.name === "AdminArea");
+  await area.props.onLogout();
+  assert.deepEqual(env.deletes, ["edutrack_token"]);
+  assert.match(text(env.render(AppContent)), /Learn with confidence/);
 });

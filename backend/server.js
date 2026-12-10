@@ -1,5 +1,4 @@
-require('dns').setServers(['8.8.8.8','8.8.4.4']);
-require('dotenv').config();
+﻿require('dotenv').config();
 
 const express = require('express');
 const mongoose = require('mongoose');
@@ -14,6 +13,9 @@ const { router: studentActivationRoutes } = require('./routes/studentActivation'
 const qrRoutes = require('./routes/qr');
 const classRoutes = require('./routes/classes');
 const materialRoutes = require('./routes/materials');
+const parentManageRoutes = require('./routes/parents');
+const parentRoutes = require('./routes/parent');
+const adminUserRoutes = require('./routes/adminUsers');
 
 const app = express();
 
@@ -30,13 +32,13 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Student and Teacher login
+// Login for student, teacher, parent and admin
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { role, identifier, password } = req.body || {};
 
     if (
-      !['student', 'teacher'].includes(role) ||
+      !['student', 'teacher', 'parent', 'admin'].includes(role) ||
       typeof identifier !== 'string' ||
       !identifier.trim() ||
       typeof password !== 'string' ||
@@ -68,6 +70,12 @@ app.post('/api/auth/login', async (req, res) => {
         !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({
         message: 'Invalid login details. Please check and try again.'
+      });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({
+        message: 'This account has been deactivated. Please contact the administrator.'
       });
     }
 
@@ -112,7 +120,7 @@ app.get('/api/auth/me', requireAuth, async (req, res) => {
     const user = await User.findById(subject)
       .select('name role identifier');
 
-    if (!user || !['student', 'teacher'].includes(user.role)) {
+    if (!user || !['student', 'teacher', 'parent', 'admin'].includes(user.role)) {
       return res.status(401).json({
         message: 'Account unavailable. Please sign in again.'
       });
@@ -169,15 +177,28 @@ app.get(
   }
 );
 
+// User settings (language preference)
 app.use('/api/users', userRoutes);
+
+// Student registration and management (teacher only)
 app.use('/api/students', studentRoutes);
 app.use('/api/auth/student-activation', studentActivationRoutes);
+
 // QR code generation and student identification
 app.use('/api/qr', qrRoutes);
+
 // Class management and enrolment
 app.use('/api/classes', classRoutes);
+
 // Learning materials upload and download
 app.use('/api/materials', materialRoutes);
+
+// Parent accounts (teacher/admin) and parent read-only APIs
+app.use('/api/parents', parentManageRoutes);
+app.use('/api/parent', parentRoutes);
+
+// Admin user account management (admin only)
+app.use('/api/admin/users', adminUserRoutes);
 
 // Start backend server
 async function start() {

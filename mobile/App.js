@@ -5,6 +5,7 @@ import LanguageOnboarding from "./components/LanguageOnboarding";
 import LanguageSettings from "./components/LanguageSettings";
 import PasswordInput from "./components/PasswordInput";
 import StudentActivationScreen from "./components/StudentActivationScreen";
+import RoleCards from "./components/RoleCards";
 import { SinhalaFontProvider } from "./components/SinhalaTypography";
 import {
   LocalizedText,
@@ -43,6 +44,7 @@ import ClassListScreen from "./screens/teacher/ClassListScreen";
 import AddClassScreen from "./screens/teacher/AddClassScreen";
 import MaterialManagementScreen from "./screens/teacher/MaterialManagementScreen";
 import UploadMaterialScreen from "./screens/teacher/UploadMaterialScreen";
+import AdminArea, { ADMIN_PAGES } from "./screens/admin/AdminArea";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const BLUE = "#173B64";
@@ -305,7 +307,7 @@ function AppContent() {
       if (!isCurrent()) return;
       if (
         !data.user ||
-        !["student", "teacher"].includes(data.user.role) ||
+        !["student", "teacher", "admin"].includes(data.user.role) ||
         typeof data.user.id !== "string" ||
         !data.user.id ||
         typeof data.user.name !== "string" ||
@@ -360,7 +362,7 @@ function AppContent() {
       return setError({ key: "auth.shortPassword" });
     }
 
-    if (role === "parent" || role === "admin") {
+    if (role === "parent") {
       return setError({ key: "auth.roleUnavailable" });
     }
 
@@ -719,7 +721,9 @@ role === "teacher" &&
 
 
   </View>
-) : studentId && ["dashboard", "myClasses", "studentProgress", "studentProfile"].includes(page) ? (
+) : user?.role === "admin" && role === "admin" && ADMIN_PAGES.includes(page) ? (
+          <AdminArea page={page} user={user} onNavigate={setPage} onLogout={logOut} />
+        ) : studentId && ["dashboard", "myClasses", "studentProgress", "studentProfile"].includes(page) ? (
           <StudentDashboard
             student={user}
             page={page}
@@ -840,65 +844,7 @@ role === "teacher" &&
                   {t("roles.description")}
                 </LocalizedText>
 
-                <TouchableOpacity
-                  style={styles.roleCard}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("roles.continueStudent")}
-                  onPress={() => chooseRole("student")}
-                >
-                  <LocalizedText style={styles.studentSmall}>
-                    {t("roles.forLearners")}
-                  </LocalizedText>
-
-                  <LocalizedText style={styles.studentTitle}>
-                    {t("roles.progress")}
-                  </LocalizedText>
-
-                  <LocalizedText style={[styles.studentSmall, styles.studentDescription]}>
-                    {t("roles.studentDescription")}
-                  </LocalizedText>
-
-                  <LocalizedText style={styles.link}>
-                    {t("roles.continueStudent")}
-                  </LocalizedText>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.roleCard}
-                  onPress={() => chooseRole("teacher")}
-                >
-                  <LocalizedText style={styles.cardTitle}>
-                    {t("roles.teacher")}
-                  </LocalizedText>
-                  <LocalizedText style={styles.muted}>
-                    {t("roles.teacherDescription")}
-                  </LocalizedText>
-                  <LocalizedText style={styles.link}>
-                    {t("roles.continueTeacher")}
-                  </LocalizedText>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.roleCard}
-                  onPress={() => chooseRole("parent")}
-                >
-                  <LocalizedText style={styles.cardTitle}>
-                    {t("roles.parent")}
-                  </LocalizedText>
-                  <LocalizedText style={styles.muted}>
-                    {t("roles.parentDescription")}
-                  </LocalizedText>
-                  <LocalizedText style={styles.link}>
-                    {t("roles.continueParent")}
-                  </LocalizedText>
-                </TouchableOpacity>
-
-                <LocalizedText
-                  style={styles.link}
-                  onPress={() => chooseRole("admin")}
-                >
-                  {t("roles.adminAccess")}
-                </LocalizedText>
+                <RoleCards onChoose={chooseRole} />
               </View>
             )}
 
@@ -1253,21 +1199,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 18,
     marginTop: 8,
-  },
-  studentTitle: {
-    color: BLUE,
-    fontSize: 23,
-    fontWeight: "800",
-    marginVertical: 11,
-  },
-  studentSmall: {
-    color: BLUE,
-    fontSize: 12,
-    lineHeight: 19,
-    marginBottom: 8,
-  },
-  studentDescription: {
-    color: "#536781",
   },
   roleCard: {
     backgroundColor: "#FFFFFF",
