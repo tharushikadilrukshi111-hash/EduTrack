@@ -337,8 +337,15 @@ test("all role selections keep internal codes; Teacher login/logout retain token
       assert.equal(env.writes[0][0], "edutrack_token");
       assert.ok(all(tree).some((n) => n.type?.name === "AdminArea" && n.props.page === "dashboard"));
     } else {
-      assert.equal(env.requests.length, 0);
-      assert.ok(text(tree).includes(tr.t("auth.roleUnavailable")));
+      // Parents can sign in now (EDU-81): same login request, token saved, parent profile shown
+      assert.equal(JSON.parse(env.requests[0].options.body).role, "parent");
+      assert.equal(env.writes[0][0], "edutrack_token");
+      assert.equal(text(tree).includes(tr.t("auth.roleUnavailable")), false);
+      const profile = all(tree).find((n) => n.type?.name === "AdminProfileScreen");
+      assert.equal(profile.props.user.role, "parent");
+      await profile.props.onLogout();
+      assert.deepEqual(env.deletes, ["edutrack_token"]);
+      assert.ok(text(env.render(AppContent)).includes(tr.t("welcome.heading")));
     }
   }
 });
@@ -459,7 +466,17 @@ test("restoration validates supported roles; Teacher expiry clears only authenti
     assert.equal(all(tree).some((n) => n.props.accessibilityRole === "tab" &&
       n.props.accessibilityLabel === "Home" && n.props.accessibilityState.selected), role === "student");
     assert.equal(all(tree).some((n) => n.type?.name === "AdminArea"), role === "admin");
-    if (role === "parent") assert.match(text(tree), /Could not verify/);
+    // A saved parent session is restored too (EDU-81)
+    assert.equal(all(tree).some((n) => n.type?.name === "AdminProfileScreen" && n.props.user.role === "parent"), role === "parent");
+    assert.doesNotMatch(text(tree), /Could not verify/);
+  }
+  // A role the app does not know is still refused
+  {
+    const env = environment(); env.setToken("saved-token");
+    env.setResponse({ ok: true, status: 200, json: async () => ({ user: { id: "user-id", role: "guest", name: "Original", identifier: "ID" } }) });
+    const AppContent = env.load("App.js").default().props.children[0].props.children[0].type;
+    env.render(AppContent); await tick();
+    assert.match(text(env.render(AppContent)), /Could not verify/);
   }
   const env = environment(), { AppContent } = await authenticatedDashboard(env, "teacher");
   env.setLocale("si"); const tr = env.load("localization/i18n.js").createI18n("si");

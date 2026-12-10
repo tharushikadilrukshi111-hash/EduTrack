@@ -44,6 +44,7 @@ import AddClassScreen from "./screens/teacher/AddClassScreen";
 import MaterialManagementScreen from "./screens/teacher/MaterialManagementScreen";
 import UploadMaterialScreen from "./screens/teacher/UploadMaterialScreen";
 import AdminArea, { ADMIN_PAGES } from "./screens/admin/AdminArea";
+import AdminProfileScreen from "./screens/admin/AdminProfileScreen";
 import ParentArea, { TEACHER_PARENT_PAGES } from "./screens/parents/ParentArea";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
@@ -300,7 +301,7 @@ function AppContent() {
       if (!isCurrent()) return;
       if (
         !data.user ||
-        !["student", "teacher", "admin"].includes(data.user.role) ||
+        !["student", "teacher", "admin", "parent"].includes(data.user.role) ||
         typeof data.user.id !== "string" ||
         !data.user.id ||
         typeof data.user.name !== "string" ||
@@ -353,10 +354,6 @@ function AppContent() {
 
     if (password.length < 8) {
       return setError({ key: "auth.shortPassword" });
-    }
-
-    if (role === "parent") {
-      return setError({ key: "auth.roleUnavailable" });
     }
 
     if (!API_URL) {
@@ -721,6 +718,9 @@ role === "teacher" &&
   </View>
 ) : user?.role === "admin" && role === "admin" && ADMIN_PAGES.includes(page) ? (
           <AdminArea page={page} user={user} onNavigate={setPage} onLogout={logOut} />
+        ) : user?.role === "parent" && role === "parent" && page === "dashboard" ? (
+          // Signed-in parent: profile with language and logout (the parent home comes next, EDU-81)
+          <AdminProfileScreen user={user} onLogout={logOut} />
         ) : studentId && ["dashboard", "myClasses", "studentProgress", "studentProfile"].includes(page) ? (
           <StudentDashboard
             student={user}
