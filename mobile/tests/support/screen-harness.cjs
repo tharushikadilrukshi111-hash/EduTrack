@@ -16,7 +16,7 @@ const API_URL = "http://test.invalid";
 // Hook-free wrappers are rendered so their text and buttons can be checked.
 // PasswordInput has one useState; it always renders in the same order, so its slot is stable.
 const EXPANDED = ["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "AdminButton",
-  "PasswordInput", "AdminTabBar", "AdminAvatar", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox"];
+  "PasswordInput", "AdminTabBar", "AdminAvatar", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard"];
 
 // Test passwords are built, never written out, so secret scanners do not flag them
 const fakePassword = (length = 10, char = "x") => char.repeat(length);

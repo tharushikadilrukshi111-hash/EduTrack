@@ -12,13 +12,14 @@ export const ADMIN_TABS = [
   { page: "adminProfile", label: "admin.tabProfile", icon: "person-circle" },
 ];
 
-// Bottom tab bar, styled like the student one
-export default function AdminTabBar({ page, onNavigate }) {
+// Bottom tab bar, styled like the student one.
+// "tabs" lets another area (the parent app) show its own tabs with the same look.
+export default function AdminTabBar({ page, onNavigate, tabs = ADMIN_TABS }) {
   const { t } = useLanguage();
 
   return (
     <View style={styles.bar} accessibilityRole="tablist">
-      {ADMIN_TABS.map((tab) => {
+      {tabs.map((tab) => {
         const selected = page === tab.page;
         const label = t(tab.label);
         return (

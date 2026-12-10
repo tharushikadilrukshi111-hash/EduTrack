@@ -105,6 +105,22 @@ export function TemporaryPasswordBox({ password }) {
   );
 }
 
+// Navy welcome card at the top of a dashboard (admin and parent Home).
+// "stat" is an optional line of real numbers under the subtitle.
+export function HeroCard({ icon, badge, title, subtitle, stat }) {
+  return (
+    <View style={styles.hero}>
+      <View style={styles.heroBadge}>
+        <Ionicons name={icon} size={14} color={COLORS.navy} accessible={false} />
+        <LocalizedText style={styles.heroBadgeText}>{badge}</LocalizedText>
+      </View>
+      <LocalizedText accessibilityRole="header" style={styles.heroTitle}>{title}</LocalizedText>
+      <LocalizedText style={styles.heroDetail}>{subtitle}</LocalizedText>
+      {!!stat && <LocalizedText style={styles.heroStat}>{stat}</LocalizedText>}
+    </View>
+  );
+}
+
 const WARNING_TEXT = "#7A5A00";
 
 const styles = StyleSheet.create({
@@ -161,4 +177,19 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   warning: { flex: 1, color: WARNING_TEXT, fontSize: 13, lineHeight: 19 },
+  hero: { backgroundColor: COLORS.navy, borderRadius: 22, padding: 20, gap: 8 },
+  heroBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 5,
+    backgroundColor: COLORS.lightTeal,
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  heroBadgeText: { color: COLORS.navy, fontSize: 12, fontWeight: "800" },
+  heroTitle: { color: COLORS.white, fontSize: 23, fontWeight: "800", marginTop: 4 },
+  heroDetail: { color: COLORS.heroText, fontSize: 14, lineHeight: 20 },
+  heroStat: { color: COLORS.white, fontSize: 14, fontWeight: "700", marginTop: 4 },
 });
