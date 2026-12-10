@@ -1380,3 +1380,23 @@ test("admin logout from AdminArea clears the session and returns to Welcome", as
   assert.deepEqual(env.deletes, ["edutrack_token"]);
   assert.match(text(env.render(AppContent)), /Learn with confidence/);
 });
+
+test("teacher dashboard: Manage Parents opens the shared parent pages through page state", async () => {
+  const env = environment(), { AppContent } = await authenticatedDashboard(env, "teacher");
+  const parentArea = () => all(env.render(AppContent)).find((n) => n.type?.name === "ParentArea");
+  assert.equal(parentArea(), undefined);
+  const { TEACHER_PARENT_PAGES } = env.load("screens/parents/ParentArea.js");
+  const open = all(env.render(AppContent)).find((n) => n.props?.title === "Manage Parents");
+  assert.ok(open);
+  open.props.onPress();
+  assert.equal(parentArea().props.page, TEACHER_PARENT_PAGES.list);
+  assert.equal(parentArea().props.pages, TEACHER_PARENT_PAGES);
+  for (const page of Object.values(TEACHER_PARENT_PAGES)) {
+    parentArea().props.onNavigate(page);
+    assert.equal(parentArea().props.page, page);
+  }
+  parentArea().props.onExit();
+  assert.equal(parentArea(), undefined);
+  // Back on the teacher dashboard, with no extra requests made
+  assert.ok(all(env.render(AppContent)).some((n) => n.props?.title === "Manage Parents"));
+});

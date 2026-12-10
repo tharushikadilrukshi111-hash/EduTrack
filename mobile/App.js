@@ -44,6 +44,7 @@ import AddClassScreen from "./screens/teacher/AddClassScreen";
 import MaterialManagementScreen from "./screens/teacher/MaterialManagementScreen";
 import UploadMaterialScreen from "./screens/teacher/UploadMaterialScreen";
 import AdminArea, { ADMIN_PAGES } from "./screens/admin/AdminArea";
+import ParentArea, { TEACHER_PARENT_PAGES } from "./screens/parents/ParentArea";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const BLUE = "#173B64";
@@ -651,6 +652,7 @@ role === "teacher" &&
   "addClass",
   "materialManagement",
   "uploadMaterial",
+  ...Object.values(TEACHER_PARENT_PAGES),
 ].includes(page) ? (
   <View style={styles.materialsScreen}>
 
@@ -708,6 +710,10 @@ role === "teacher" &&
     selectedClass={materialClass}
     onBack={() => setPage("materialManagement")}
   />
+)}
+
+{Object.values(TEACHER_PARENT_PAGES).includes(page) && (
+  <ParentArea page={page} pages={TEACHER_PARENT_PAGES} onNavigate={setPage} onExit={() => setPage("dashboard")} />
 )}
 
 
@@ -1064,6 +1070,11 @@ role === "teacher" &&
   <Button
   title={t("dashboard.manageMaterials")}
   onPress={() => setPage("materialManagement")}
+  />
+
+  <Button
+    title={t("dashboard.manageParents")}
+    onPress={() => setPage(TEACHER_PARENT_PAGES.list)}
   />
 
 </View>

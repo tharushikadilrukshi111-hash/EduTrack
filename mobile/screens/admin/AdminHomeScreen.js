@@ -47,7 +47,7 @@ export async function loadDashboardData() {
 }
 
 // Admin Home tab: greeting, live user counts, quick actions and newest users
-export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSelectUser }) {
+export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSelectUser, onOpenParents }) {
   const { t } = useLanguage();
   const [data, setData] = useState(null); // { counts, recent }
   const [loading, setLoading] = useState(true);
@@ -193,6 +193,7 @@ export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSel
             { label: "admin.addUser", icon: "person-add-outline", onPress: onCreateUser },
             { label: "admin.manageUsers", icon: "people-outline", onPress: () => onOpenUsers({}) },
             { label: "admin.inactiveUsers", icon: "person-remove-outline", onPress: () => onOpenUsers({ active: false }) },
+            { label: "admin.manageParents", icon: "link-outline", onPress: onOpenParents },
           ].map((action) => (
             <TouchableOpacity
               key={action.label}
@@ -314,8 +315,8 @@ const styles = StyleSheet.create({
   statIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   statNumber: { color: COLORS.navy, fontSize: 24, fontWeight: "800" },
   statLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
-  actions: { flexDirection: "row", gap: 10 },
-  action: { ...card, flex: 1, minHeight: 96, alignItems: "center", justifyContent: "center", padding: 10, gap: 8 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  action: { ...card, flexGrow: 1, flexBasis: "45%", minHeight: 96, alignItems: "center", justifyContent: "center", padding: 10, gap: 8 },
   actionIcon: {
     width: 42,
     height: 42,
