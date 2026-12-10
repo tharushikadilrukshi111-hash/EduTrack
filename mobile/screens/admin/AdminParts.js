@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLanguage } from "../../context/LanguageContext";
 import { LocalizedText } from "../../components/LocalizedTypography";
@@ -83,6 +83,30 @@ export function AdminNotice({ type = "error", title, message, children }) {
   );
 }
 
+// Yellow box that shows a one-time temporary password (admin users and parents).
+// selectable lets the user long-press the password to copy it.
+export function TemporaryPasswordBox({ password }) {
+  const { t } = useLanguage();
+  if (!password) return null;
+  return (
+    <View style={styles.passwordBox}>
+      <View style={styles.passwordRow}>
+        <Ionicons name="key-outline" size={18} color={COLORS.navy} accessible={false} />
+        <LocalizedText style={styles.passwordLabel}>{t("admin.tempPasswordLabel")}</LocalizedText>
+      </View>
+      <Text style={styles.password} selectable>
+        {password}
+      </Text>
+      <View style={styles.passwordRow}>
+        <Ionicons name="warning-outline" size={16} color={WARNING_TEXT} accessible={false} />
+        <LocalizedText style={styles.warning}>{t("admin.tempPasswordWarning")}</LocalizedText>
+      </View>
+    </View>
+  );
+}
+
+const WARNING_TEXT = "#7A5A00";
+
 const styles = StyleSheet.create({
   pill: {
     flexDirection: "row",
@@ -114,4 +138,27 @@ const styles = StyleSheet.create({
   noticeBody: { flex: 1, gap: 2 },
   noticeTitle: { fontSize: 14, fontWeight: "800" },
   noticeText: { fontSize: 13, lineHeight: 19 },
+  passwordBox: {
+    backgroundColor: "#FFF8E5",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E8C66A",
+    padding: 16,
+    gap: 10,
+  },
+  passwordRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  passwordLabel: { color: COLORS.navy, fontSize: 13, fontWeight: "800" },
+  password: {
+    color: COLORS.navy,
+    fontSize: 24,
+    fontWeight: "800",
+    letterSpacing: 1.5,
+    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
+    backgroundColor: COLORS.white,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    textAlign: "center",
+  },
+  warning: { flex: 1, color: WARNING_TEXT, fontSize: 13, lineHeight: 19 },
 });

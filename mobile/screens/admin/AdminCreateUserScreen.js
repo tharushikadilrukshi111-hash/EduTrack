@@ -1,10 +1,8 @@
 import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -17,7 +15,7 @@ import {
 import { CREATABLE_ROLES, createUser } from "../../api/adminUsers";
 import AdminButton from "./AdminButton";
 import AdminAvatar from "./AdminAvatar";
-import { AdminHeader, AdminNotice, RoleBadge, StatusBadge } from "./AdminParts";
+import { AdminHeader, AdminNotice, RoleBadge, StatusBadge, TemporaryPasswordBox } from "./AdminParts";
 import { COLORS, roleStyle } from "./adminTheme";
 
 // Same rules as backend/routes/adminUsers.js, so mistakes show before sending
@@ -100,22 +98,7 @@ export default function AdminCreateUserScreen({ onDone }) {
           </View>
         </View>
 
-        {!!created.temporaryPassword && (
-          <View style={styles.passwordBox}>
-            <View style={styles.passwordLabelRow}>
-              <Ionicons name="key-outline" size={18} color={COLORS.navy} accessible={false} />
-              <LocalizedText style={styles.label}>{t("admin.tempPasswordLabel")}</LocalizedText>
-            </View>
-            {/* selectable lets the admin long-press to copy */}
-            <Text style={styles.password} selectable>
-              {created.temporaryPassword}
-            </Text>
-            <View style={styles.passwordLabelRow}>
-              <Ionicons name="warning-outline" size={16} color="#7A5A00" accessible={false} />
-              <LocalizedText style={styles.warning}>{t("admin.tempPasswordWarning")}</LocalizedText>
-            </View>
-          </View>
-        )}
+        <TemporaryPasswordBox password={created.temporaryPassword} />
 
         <View style={styles.buttons}>
           <AdminButton title={t("admin.done")} icon="checkmark" onPress={onDone} wide />
@@ -283,27 +266,5 @@ const styles = StyleSheet.create({
   userBody: { flex: 1, gap: 3 },
   userName: { color: COLORS.navy, fontSize: 17, fontWeight: "800" },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4 },
-  passwordBox: {
-    backgroundColor: "#FFF8E5",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#E8C66A",
-    padding: 16,
-    gap: 10,
-  },
-  passwordLabelRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  password: {
-    color: COLORS.navy,
-    fontSize: 24,
-    fontWeight: "800",
-    letterSpacing: 1.5,
-    fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    backgroundColor: COLORS.white,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    textAlign: "center",
-  },
-  warning: { flex: 1, color: "#7A5A00", fontSize: 13, lineHeight: 19 },
   buttons: { gap: 10 },
 });
