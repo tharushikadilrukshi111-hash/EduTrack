@@ -14,6 +14,7 @@ const classRoutes = require('./routes/classes');
 const materialRoutes = require('./routes/materials');
 const parentManageRoutes = require('./routes/parents');
 const parentRoutes = require('./routes/parent');
+const adminUserRoutes = require('./routes/adminUsers');
 
 const app = express();
 
@@ -67,6 +68,12 @@ app.post('/api/auth/login', async (req, res) => {
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({
         message: 'Invalid login details. Please check and try again.'
+      });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({
+        message: 'This account has been deactivated. Please contact the administrator.'
       });
     }
 
@@ -186,6 +193,9 @@ app.use('/api/materials', materialRoutes);
 // Parent accounts (teacher/admin) and parent read-only APIs
 app.use('/api/parents', parentManageRoutes);
 app.use('/api/parent', parentRoutes);
+
+// Admin user account management (admin only)
+app.use('/api/admin/users', adminUserRoutes);
 
 // Start backend server
 async function start() {
