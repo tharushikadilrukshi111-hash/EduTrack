@@ -5,13 +5,15 @@ import { useLanguage } from "../../context/LanguageContext";
 import { LocalizedText } from "../../components/LocalizedTypography";
 import LanguageSettings from "../../components/LanguageSettings";
 import AdminAvatar from "./AdminAvatar";
-import { COLORS } from "./adminTheme";
+import { COLORS, roleStyle } from "./adminTheme";
 
-// Admin Profile tab: who is signed in, language and logout
+// Profile tab: who is signed in, language and logout.
+// Used by admins, and by parents until the parent home is built (role comes from the user).
 export default function AdminProfileScreen({ user, onLogout }) {
   const { t } = useLanguage();
   const [loggingOut, setLoggingOut] = useState(false);
   const name = user?.name || t("dashboard.defaultUser");
+  const role = user?.role || "admin";
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -24,10 +26,10 @@ export default function AdminProfileScreen({ user, onLogout }) {
     }
   }
 
-  // Admins sign in with their email, so the identifier is the email address
+  // Admins and parents sign in with their email, so the identifier is the email address
   const details = [
     { icon: "mail-outline", label: "login.email", value: user?.identifier },
-    { icon: "shield-checkmark-outline", label: "dashboard.roleLabel", value: t("roles.admin") },
+    { icon: roleStyle(role).icon, label: "dashboard.roleLabel", value: t(`roles.${role}`) },
   ];
 
   return (
@@ -35,7 +37,7 @@ export default function AdminProfileScreen({ user, onLogout }) {
       <LocalizedText accessibilityRole="header" style={styles.title}>{t("admin.tabProfile")}</LocalizedText>
 
       <View style={[styles.card, styles.identity]}>
-        <AdminAvatar name={name} role="admin" size={64} />
+        <AdminAvatar name={name} role={role} size={64} />
         <LocalizedText style={styles.name}>{name}</LocalizedText>
       </View>
 

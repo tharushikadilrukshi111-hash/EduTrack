@@ -1,48 +1,7 @@
-
-import * as SecureStore from "expo-secure-store";
-
-const API_URL = process.env.EXPO_PUBLIC_API_URL;
+import { apiRequest } from "./apiRequest";
 
 // Roles an admin can create here (students are registered from the student screen)
 export const CREATABLE_ROLES = ["teacher", "parent", "admin"];
-
-// Common function for authenticated API requests
-async function apiRequest(path, options = {}) {
-  if (!API_URL) {
-    throw new Error("API URL is not configured.");
-  }
-
-  const token = await SecureStore.getItemAsync("edutrack_token");
-
-  if (!token) {
-    throw new Error("Please sign in again.");
-  }
-
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-  });
-
-  // Some server errors are not JSON, so fall back to an empty object
-  const data = await response.json().catch(() => ({}));
-
-  if (response.status === 401) {
-    throw new Error("Session expired. Please sign in again.");
-  }
-
-  if (response.status === 403) {
-    throw new Error("Access denied.");
-  }
-
-  if (!response.ok) {
-    throw new Error(data.message || "API request failed.");
-  }
-
-  return data;
-}
 
 // List users. Optional filters: search text, role, active (true/false), page
 export async function getUsers({ search = "", role = "", active, page = 1 } = {}) {

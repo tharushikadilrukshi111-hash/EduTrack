@@ -3,151 +3,16 @@
 // fetch, SecureStore, Alert and React hooks are mocked; nothing is device-tested.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
-const root = path.resolve(__dirname, "..");
-const resolve = (name) => require.resolve(name, { paths: [root] });
-const babel = require(resolve("@babel/core"));
-const plugins = ["@babel/plugin-transform-react-jsx", "@babel/plugin-transform-modules-commonjs"].map(resolve);
-const tick = () => new Promise((done) => setImmediate(done));
-const API = "http://test.invalid/api/admin/users";
+const {
+  API_URL, tick, fakePassword, environment, reply, deferred, plain, body, all, text, button, inputs,
+} = require("./support/screen-harness.cjs");
 
-// These values only exercise validation and mocked API responses.
-const TEMPORARY_PASSWORD_FIXTURE = "t".repeat(10);
-const VALID_PASSWORD_FIXTURE = "a".repeat(9);
-const DIFFERENT_PASSWORD_FIXTURE = "b".repeat(9);
-const RESET_PASSWORD_FIXTURE = "c".repeat(14);
-const MISMATCHED_RESET_FIXTURE = "d".repeat(14);
-const temporaryPasswordPattern = new RegExp(TEMPORARY_PASSWORD_FIXTURE);
-
-// Hook-free wrappers are rendered so their text and buttons can be checked
-// PasswordInput has one useState; it always renders in the same order, so its slot is stable
-const EXPANDED = ["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "AdminButton", "PasswordInput", "AdminTabBar", "AdminAvatar",
-  "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice"];
-
-function environment() {
-  const slots = [], requests = [], alerts = [];
-  let cursor = 0, pending = [], locale = "en", token = "admin-token";
-  let respond = () => reply(200, {});
-  const React = {
-    Fragment: "Fragment",
-    createElement: (type, props, ...children) => {
-      const merged = { ...props, ...(children.length ? { children } : {}) };
-      if (EXPANDED.includes(type.name)) return type(merged);
-      return { type, props: merged };
-    },
-    createContext: (value) => ({ value, Provider: "Provider" }),
-    useContext: (context) => context.value,
-    forwardRef: (fn) => fn,
-    useState(initial) {
-      const i = cursor++;
-      if (!(i in slots)) slots[i] = initial;
-      return [slots[i], (v) => { slots[i] = typeof v === "function" ? v(slots[i]) : v; }];
-    },
-    useRef(initial) {
-      const i = cursor++;
-      if (!(i in slots)) slots[i] = { current: initial };
-      return slots[i];
-    },
-    useEffect(fn, deps) {
-      const i = cursor++;
-      const previous = slots[i];
-      if (!previous || deps.some((value, j) => value !== previous.deps[j])) {
-        pending.push(() => {
-          previous?.cleanup?.();
-          slots[i] = { deps, cleanup: fn() };
-        });
-      }
-    },
-  };
-  const flatten = (s) => Array.isArray(s) ? Object.assign({}, ...s.map(flatten)) : s || {};
-  const native = new Proxy({
-    StyleSheet: { create: (s) => s, flatten }, Platform: { OS: "android" },
-    Alert: { alert: (...args) => alerts.push(args) },
-  }, { get: (object, key) => key in object ? object[key] : key });
-  const language = {
-    useLanguage: () => ({
-      language: locale,
-      t: (key, params) => load("localization/i18n.js").createI18n(locale).t(key, params),
-    }),
-  };
-  const cache = {};
-  function load(file) {
-    file = path.resolve(root, file);
-    if (cache[file]) return cache[file].exports;
-    const module = { exports: {} }; cache[file] = module;
-    const { code } = babel.transformSync(fs.readFileSync(file, "utf8"), { plugins, configFile: false, babelrc: false });
-    vm.runInNewContext(code, {
-      module, exports: module.exports,
-      process: { env: { EXPO_PUBLIC_API_URL: "http://test.invalid" } },
-      fetch: async (url, options) => { requests.push({ url, options }); return respond(url, options); },
-      require(name) {
-        if (name === "react") return React;
-        if (name === "react-native") return native;
-        if (name === "@expo/vector-icons/Ionicons") return "Ionicons";
-        if (name === "react-native-safe-area-context") return { SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeAreaView" };
-        if (name.endsWith("/context/LanguageContext")) return language;
-        if (name === "expo-font") return { useFonts: () => [false, null] };
-        if (name.endsWith(".ttf")) return name;
-        if (name === "expo-secure-store") return { getItemAsync: async () => token };
-        return name.startsWith(".") ? load(path.resolve(path.dirname(file), `${name}.js`)) : require(resolve(name));
-      },
-    }, { filename: file });
-    return module.exports;
-  }
-  return {
-    load, requests, alerts,
-    setToken: (value) => { token = value; },
-    setLocale: (value) => { locale = value; },
-    respond: (fn) => { respond = fn; },
-    render(Component, props = {}) {
-      cursor = 0; pending = [];
-      const tree = Component(props);
-      pending.forEach((effect) => effect());
-      return tree;
-    },
-  };
-}
-
-function reply(status, body) {
-  return { ok: status >= 200 && status < 300, status, json: async () => body };
-}
-function deferred() {
-  let resolve;
-  const promise = new Promise((done) => { resolve = done; });
-  return { promise, resolve };
-}
-// Objects made inside the vm have a different prototype, so compare plain copies
-const plain = (value) => JSON.parse(JSON.stringify(value));
-const body = (request) => JSON.parse(request.options.body);
-
-// FlatList children are props, so walk its header, items, empty view and footer too
-function kids(node) {
-  if (node.type === "FlatList") {
-    const p = node.props;
-    return [p.ListHeaderComponent, p.data.length ? p.data.map((item) => p.renderItem({ item })) : p.ListEmptyComponent, p.ListFooterComponent];
-  }
-  return node.props?.children;
-}
-function all(node) {
-  if (Array.isArray(node)) return node.flatMap(all);
-  if (!node || typeof node !== "object") return [];
-  return [node, ...all(kids(node))];
-}
-function text(tree) {
-  function strings(node) {
-    if (Array.isArray(node)) return node.flatMap(strings);
-    if (typeof node === "string" || typeof node === "number") return [String(node)];
-    return node?.props ? strings(kids(node)) : [];
-  }
-  return strings(tree).join(" ");
-}
-function button(tree, label) {
-  const node = all(tree).find((n) => ["TouchableOpacity", "Pressable"].includes(n.type) && n.props.accessibilityLabel === label);
-  assert.ok(node, label); return node;
-}
-const inputs = (tree) => all(tree).filter((n) => n.type === "TextInput");
+const API = `${API_URL}/api/admin/users`;
+// Generated test passwords (never literal), each one different
+const TEMP = fakePassword(10, "t");
+const SHORT = fakePassword(5, "s");
+const PASS_A = fakePassword(12, "a");
+const PASS_B = fakePassword(12, "b");
 
 const teacher = { id: "u1", name: "Nimal Perera", role: "teacher", identifier: "nimal@example.test", email: "nimal@example.test", isActive: true };
 const parent = { id: "u2", name: "Kamala Silva", role: "parent", identifier: "kamala@example.test", email: "kamala@example.test", isActive: false };
@@ -171,12 +36,12 @@ test("getUsers sends the admin token and only the filters that are set", async (
 
 test("createUser leaves out an empty password so the server generates one", async () => {
   const env = environment(), api = env.load("api/adminUsers.js");
-  env.respond(() => reply(201, { user: teacher, temporaryPassword: TEMPORARY_PASSWORD_FIXTURE }));
+  env.respond(() => reply(201, { user: teacher, temporaryPassword: TEMP }));
   const data = await api.createUser({ name: "Nimal", email: "nimal@example.test", role: "teacher", password: "" });
   assert.equal(env.requests[0].url, API);
   assert.equal(env.requests[0].options.method, "POST");
   assert.deepEqual(body(env.requests[0]), { name: "Nimal", email: "nimal@example.test", role: "teacher" });
-  assert.equal(data.temporaryPassword, TEMPORARY_PASSWORD_FIXTURE);
+  assert.equal(data.temporaryPassword, TEMP);
   assert.deepEqual(plain(api.CREATABLE_ROLES), ["teacher", "parent", "admin"]);
 });
 
@@ -234,9 +99,9 @@ test("edit form sends only real changes and checks the new password", () => {
   assert.equal(getProfileChanges(teacher, "", "nimal@example.test").error, "admin.nameRequired");
   assert.equal(getProfileChanges(teacher, "Nimal", "bad").error, "auth.invalidEmail");
 
-  assert.equal(checkNewPassword("short", "short"), "admin.passwordLength");
-  assert.equal(checkNewPassword(VALID_PASSWORD_FIXTURE, DIFFERENT_PASSWORD_FIXTURE), "admin.passwordMismatch");
-  assert.equal(checkNewPassword(VALID_PASSWORD_FIXTURE, VALID_PASSWORD_FIXTURE), null);
+  assert.equal(checkNewPassword(SHORT, SHORT), "admin.passwordLength");
+  assert.equal(checkNewPassword(PASS_A, PASS_B), "admin.passwordMismatch");
+  assert.equal(checkNewPassword(PASS_A, PASS_A), null);
   // Sinhala letters take 3 bytes each: 24 fit in 72 bytes, 25 do not
   assert.equal(checkNewPassword("අ".repeat(24), "අ".repeat(24)), null);
   assert.equal(checkNewPassword("අ".repeat(25), "අ".repeat(25)), "admin.passwordLength");
@@ -336,7 +201,7 @@ test("create user: saving state, then the temporary password is shown once", asy
   const Create = env.load("screens/admin/AdminCreateUserScreen.js").default;
   const done = [];
   const props = { onDone: () => done.push(true) };
-  env.respond(() => reply(201, { user: { ...parent, isActive: true }, temporaryPassword: TEMPORARY_PASSWORD_FIXTURE }));
+  env.respond(() => reply(201, { user: { ...parent, isActive: true }, temporaryPassword: TEMP }));
   let tree = env.render(Create, props);
   inputs(tree)[0].props.onChangeText(" Kamala Silva ");
   inputs(tree)[1].props.onChangeText(" kamala@example.test ");
@@ -353,12 +218,12 @@ test("create user: saving state, then the temporary password is shown once", asy
   assert.deepEqual(body(env.requests[0]), { name: "Kamala Silva", email: "kamala@example.test", role: "parent" });
   tree = env.render(Create, props);
   assert.match(text(tree), /User created/);
-  assert.match(text(tree), temporaryPasswordPattern);
+  assert.ok(text(tree).includes(TEMP));
   assert.match(text(tree), /will not be shown again/);
 
   button(tree, "Create another user").props.onPress();
   tree = env.render(Create, props);
-  assert.doesNotMatch(text(tree), temporaryPasswordPattern);
+  assert.equal(text(tree).includes(TEMP), false);
   assert.equal(inputs(tree)[0].props.value, "");
   button(tree, "Back").props.onPress();
   assert.equal(done.length, 1);
@@ -405,8 +270,8 @@ test("edit user: password reset checks both boxes and clears them after saving",
   const Edit = env.load("screens/admin/AdminEditUserScreen.js").default;
   const props = { user: teacher, currentUserId: "me", onBack() {} };
   let tree = env.render(Edit, props);
-  inputs(tree)[2].props.onChangeText(RESET_PASSWORD_FIXTURE);
-  inputs(tree)[3].props.onChangeText(MISMATCHED_RESET_FIXTURE);
+  inputs(tree)[2].props.onChangeText(PASS_A);
+  inputs(tree)[3].props.onChangeText(PASS_B);
   tree = env.render(Edit, props);
   button(tree, "Reset password").props.onPress();
   tree = env.render(Edit, props);
@@ -414,10 +279,10 @@ test("edit user: password reset checks both boxes and clears them after saving",
   assert.equal(env.requests.length, 0);
 
   env.respond(() => reply(200, { user: teacher }));
-  inputs(tree)[3].props.onChangeText(RESET_PASSWORD_FIXTURE);
+  inputs(tree)[3].props.onChangeText(PASS_A);
   tree = env.render(Edit, props);
   await button(tree, "Reset password").props.onPress();
-  assert.deepEqual(body(env.requests[0]), { password: RESET_PASSWORD_FIXTURE });
+  assert.deepEqual(body(env.requests[0]), { password: PASS_A });
   tree = env.render(Edit, props);
   assert.match(text(tree), /Password reset\./);
   assert.equal(inputs(tree)[2].props.value, "");
@@ -443,8 +308,8 @@ test("edit user: each password field has its own eye icon, and saving resets the
   // A new key after saving makes React re-create both fields, hidden again
   const keyBefore = inputs(tree)[2].props.key;
   env.respond(() => reply(200, { user: teacher }));
-  inputs(tree)[2].props.onChangeText(RESET_PASSWORD_FIXTURE);
-  inputs(tree)[3].props.onChangeText(RESET_PASSWORD_FIXTURE);
+  inputs(tree)[2].props.onChangeText(PASS_A);
+  inputs(tree)[3].props.onChangeText(PASS_A);
   tree = env.render(Edit, props);
   await button(tree, "Reset password").props.onPress();
   tree = env.render(Edit, props);
@@ -851,7 +716,7 @@ test("create user: role options with icons, and a success view with avatar and k
   const env = environment();
   const Create = env.load("screens/admin/AdminCreateUserScreen.js").default;
   const { ROLE_STYLES } = env.load("screens/admin/adminTheme.js");
-  env.respond(() => reply(201, { user: { ...parent, isActive: true }, temporaryPassword: TEMPORARY_PASSWORD_FIXTURE }));
+  env.respond(() => reply(201, { user: { ...parent, isActive: true }, temporaryPassword: TEMP }));
   const props = { onDone() {} };
   let tree = env.render(Create, props);
   for (const role of ["teacher", "parent", "admin"]) {

@@ -337,8 +337,16 @@ test("all role selections keep internal codes; Teacher login/logout retain token
       assert.equal(env.writes[0][0], "edutrack_token");
       assert.ok(all(tree).some((n) => n.type?.name === "AdminArea" && n.props.page === "dashboard"));
     } else {
-      assert.equal(env.requests.length, 0);
-      assert.ok(text(tree).includes(tr.t("auth.roleUnavailable")));
+      // Parents can sign in now (EDU-81): same login request, token saved, parent Home shown
+      assert.equal(JSON.parse(env.requests[0].options.body).role, "parent");
+      assert.equal(env.writes[0][0], "edutrack_token");
+      assert.equal(text(tree).includes(tr.t("auth.roleUnavailable")), false);
+      const area = all(tree).find((n) => n.type?.name === "ParentAppArea");
+      assert.equal(area.props.user.role, "parent");
+      assert.equal(area.props.page, "dashboard");
+      await area.props.onLogout();
+      assert.deepEqual(env.deletes, ["edutrack_token"]);
+      assert.ok(text(env.render(AppContent)).includes(tr.t("welcome.heading")));
     }
   }
 });
@@ -534,7 +542,17 @@ test("restoration validates supported roles; Teacher expiry clears only authenti
     assert.equal(all(tree).some((n) => n.props.accessibilityRole === "tab" &&
       n.props.accessibilityLabel === "Home" && n.props.accessibilityState.selected), role === "student");
     assert.equal(all(tree).some((n) => n.type?.name === "AdminArea"), role === "admin");
-    if (role === "parent") assert.match(text(tree), /Could not verify/);
+    // A saved parent session is restored too (EDU-81)
+    assert.equal(all(tree).some((n) => n.type?.name === "ParentAppArea" && n.props.user.role === "parent"), role === "parent");
+    assert.doesNotMatch(text(tree), /Could not verify/);
+  }
+  // A role the app does not know is still refused
+  {
+    const env = environment(); env.setToken("saved-token");
+    env.setResponse({ ok: true, status: 200, json: async () => ({ user: { id: "user-id", role: "guest", name: "Original", identifier: "ID" } }) });
+    const AppContent = env.load("App.js").default().props.children[0].props.children[0].type;
+    env.render(AppContent); await tick();
+    assert.match(text(env.render(AppContent)), /Could not verify/);
   }
   const env = environment(), { AppContent } = await authenticatedDashboard(env, "teacher");
   env.setLocale("si"); const tr = env.load("localization/i18n.js").createI18n("si");
@@ -1454,4 +1472,44 @@ test("admin logout from AdminArea clears the session and returns to Welcome", as
   await area.props.onLogout();
   assert.deepEqual(env.deletes, ["edutrack_token"]);
   assert.match(text(env.render(AppContent)), /Learn with confidence/);
+});
+
+test("teacher dashboard: Manage Parents opens the shared parent pages through page state", async () => {
+  const env = environment(), { AppContent } = await authenticatedDashboard(env, "teacher");
+  const parentArea = () => all(env.render(AppContent)).find((n) => n.type?.name === "ParentArea");
+  assert.equal(parentArea(), undefined);
+  const { TEACHER_PARENT_PAGES } = env.load("screens/parents/ParentArea.js");
+  const open = all(env.render(AppContent)).find((n) => n.props?.title === "Manage Parents");
+  assert.ok(open);
+  open.props.onPress();
+  assert.equal(parentArea().props.page, TEACHER_PARENT_PAGES.list);
+  assert.equal(parentArea().props.pages, TEACHER_PARENT_PAGES);
+  for (const page of Object.values(TEACHER_PARENT_PAGES)) {
+    parentArea().props.onNavigate(page);
+    assert.equal(parentArea().props.page, page);
+  }
+  parentArea().props.onExit();
+  assert.equal(parentArea(), undefined);
+  // Back on the teacher dashboard, with no extra requests made
+  assert.ok(all(env.render(AppContent)).some((n) => n.props?.title === "Manage Parents"));
+});
+
+test("parent pages: App.js hands Home and Profile to ParentAppArea through page state", async () => {
+  const env = environment(), { AppContent, user } = await authenticatedDashboard(env, "parent", "parent-id");
+  const area = () => all(env.render(AppContent)).find((n) => n.type?.name === "ParentAppArea");
+  assert.equal(JSON.parse(env.requests[0].options.body).role, "parent");
+  assert.equal(area().props.page, "dashboard");
+  assert.equal(area().props.user.id, user.id);
+  area().props.onNavigate("parentProfile");
+  assert.equal(area().props.page, "parentProfile");
+  // Teacher and admin pages are not parent pages (navigate is App.js's setPage)
+  const navigate = area().props.onNavigate;
+  for (const page of ["parentList", "adminParents", "adminUsers", "studentList"]) {
+    navigate(page);
+    assert.equal(area(), undefined, page);
+    assert.equal(all(env.render(AppContent)).some((n) => ["AdminArea", "ParentArea"].includes(n.type?.name)), false, page);
+  }
+  navigate("dashboard");
+  assert.equal(area().props.page, "dashboard");
+  assert.equal(env.requests.length, 1);
 });

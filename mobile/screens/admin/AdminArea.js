@@ -6,11 +6,13 @@ import AdminUserListScreen from "./AdminUserListScreen";
 import AdminCreateUserScreen from "./AdminCreateUserScreen";
 import AdminEditUserScreen from "./AdminEditUserScreen";
 import AdminProfileScreen from "./AdminProfileScreen";
+import ParentArea, { ADMIN_PARENT_PAGES } from "../parents/ParentArea";
 import AdminTabBar, { ADMIN_TABS } from "./AdminTabBar";
 import { COLORS } from "./adminTheme";
 
 // Every App.js page value that belongs to the admin area
-export const ADMIN_PAGES = ["dashboard", "adminUsers", "adminProfile", "adminCreateUser", "adminEditUser"];
+export const ADMIN_PAGES = ["dashboard", "adminUsers", "adminProfile", "adminCreateUser", "adminEditUser",
+  ...Object.values(ADMIN_PARENT_PAGES)];
 
 // Chooses the admin screen for App.js's "page" and remembers small bits of
 // admin-only state (list filter, selected user, where Back should return to).
@@ -53,6 +55,11 @@ export default function AdminArea({ page, user, onNavigate, onLogout }) {
         onSelectUser={openEdit}
       />
     );
+  } else if (Object.values(ADMIN_PARENT_PAGES).includes(page)) {
+    // Shared with teachers; Back from the parent list returns to admin Home
+    content = (
+      <ParentArea page={page} pages={ADMIN_PARENT_PAGES} onNavigate={onNavigate} onExit={() => onNavigate("dashboard")} />
+    );
   } else if (page === "adminProfile") {
     content = <AdminProfileScreen user={user} onLogout={onLogout} />;
   } else if (page === "adminCreateUser") {
@@ -73,6 +80,7 @@ export default function AdminArea({ page, user, onNavigate, onLogout }) {
         onOpenUsers={openUsers}
         onCreateUser={openCreate}
         onSelectUser={openEdit}
+        onOpenParents={() => onNavigate(ADMIN_PARENT_PAGES.list)}
       />
     );
   }

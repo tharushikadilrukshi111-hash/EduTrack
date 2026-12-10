@@ -45,6 +45,8 @@ import AddClassScreen from "./screens/teacher/AddClassScreen";
 import MaterialManagementScreen from "./screens/teacher/MaterialManagementScreen";
 import UploadMaterialScreen from "./screens/teacher/UploadMaterialScreen";
 import AdminArea, { ADMIN_PAGES } from "./screens/admin/AdminArea";
+import ParentAppArea, { PARENT_APP_PAGES } from "./screens/parentApp/ParentAppArea";
+import ParentArea, { TEACHER_PARENT_PAGES } from "./screens/parents/ParentArea";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const BLUE = "#173B64";
@@ -307,7 +309,7 @@ function AppContent() {
       if (!isCurrent()) return;
       if (
         !data.user ||
-        !["student", "teacher", "admin"].includes(data.user.role) ||
+        !["student", "teacher", "admin", "parent"].includes(data.user.role) ||
         typeof data.user.id !== "string" ||
         !data.user.id ||
         typeof data.user.name !== "string" ||
@@ -360,10 +362,6 @@ function AppContent() {
 
     if (password.length < 8) {
       return setError({ key: "auth.shortPassword" });
-    }
-
-    if (role === "parent") {
-      return setError({ key: "auth.roleUnavailable" });
     }
 
     if (!API_URL) {
@@ -659,6 +657,7 @@ role === "teacher" &&
   "addClass",
   "materialManagement",
   "uploadMaterial",
+  ...Object.values(TEACHER_PARENT_PAGES),
 ].includes(page) ? (
   <View style={styles.materialsScreen}>
 
@@ -718,11 +717,17 @@ role === "teacher" &&
   />
 )}
 
+{Object.values(TEACHER_PARENT_PAGES).includes(page) && (
+  <ParentArea page={page} pages={TEACHER_PARENT_PAGES} onNavigate={setPage} onExit={() => setPage("dashboard")} />
+)}
+
 
 
   </View>
 ) : user?.role === "admin" && role === "admin" && ADMIN_PAGES.includes(page) ? (
           <AdminArea page={page} user={user} onNavigate={setPage} onLogout={logOut} />
+        ) : user?.role === "parent" && role === "parent" && PARENT_APP_PAGES.includes(page) ? (
+          <ParentAppArea page={page} user={user} onNavigate={setPage} onLogout={logOut} />
         ) : studentId && ["dashboard", "myClasses", "studentProgress", "studentProfile"].includes(page) ? (
           <StudentDashboard
             student={user}
@@ -1091,6 +1096,11 @@ role === "teacher" &&
   <Button
   title={t("dashboard.manageMaterials")}
   onPress={() => setPage("materialManagement")}
+  />
+
+  <Button
+    title={t("dashboard.manageParents")}
+    onPress={() => setPage(TEACHER_PARENT_PAGES.list)}
   />
 
 </View>

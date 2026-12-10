@@ -12,7 +12,7 @@ import { useLanguage } from "../../context/LanguageContext";
 import { LocalizedText } from "../../components/LocalizedTypography";
 import { getUsers } from "../../api/adminUsers";
 import AdminAvatar from "./AdminAvatar";
-import { RoleBadge, StatusBadge } from "./AdminParts";
+import { HeroCard, RoleBadge, StatusBadge } from "./AdminParts";
 import { COLORS, greetingKey, roleStyle } from "./adminTheme";
 
 const RECENT_COUNT = 5;
@@ -47,7 +47,7 @@ export async function loadDashboardData() {
 }
 
 // Admin Home tab: greeting, live user counts, quick actions and newest users
-export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSelectUser }) {
+export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSelectUser, onOpenParents }) {
   const { t } = useLanguage();
   const [data, setData] = useState(null); // { counts, recent }
   const [loading, setLoading] = useState(true);
@@ -101,22 +101,13 @@ export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSel
         />
       }
     >
-      {/* Hero */}
-      <View style={styles.hero}>
-        <View style={styles.heroBadge}>
-          <Ionicons name="shield-checkmark" size={14} color={COLORS.navy} accessible={false} />
-          <LocalizedText style={styles.heroBadgeText}>{t("roles.admin")}</LocalizedText>
-        </View>
-        <LocalizedText accessibilityRole="header" style={styles.heroTitle}>
-          {t(greetingKey(), { name })}
-        </LocalizedText>
-        <LocalizedText style={styles.heroDetail}>{t("admin.heroSubtitle")}</LocalizedText>
-        {counts && (
-          <LocalizedText style={styles.heroStat}>
-            {t("admin.heroActive", { active: counts.total - counts.inactive, total: counts.total })}
-          </LocalizedText>
-        )}
-      </View>
+      <HeroCard
+        icon="shield-checkmark"
+        badge={t("roles.admin")}
+        title={t(greetingKey(), { name })}
+        subtitle={t("admin.heroSubtitle")}
+        stat={counts ? t("admin.heroActive", { active: counts.total - counts.inactive, total: counts.total }) : ""}
+      />
 
       {/* Error: full card when nothing is loaded, slim banner after a failed refresh */}
       {!!error && (
@@ -193,6 +184,7 @@ export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSel
             { label: "admin.addUser", icon: "person-add-outline", onPress: onCreateUser },
             { label: "admin.manageUsers", icon: "people-outline", onPress: () => onOpenUsers({}) },
             { label: "admin.inactiveUsers", icon: "person-remove-outline", onPress: () => onOpenUsers({ active: false }) },
+            { label: "admin.manageParents", icon: "link-outline", onPress: onOpenParents },
           ].map((action) => (
             <TouchableOpacity
               key={action.label}
@@ -291,21 +283,6 @@ const card = {
 const styles = StyleSheet.create({
   scroll: { flex: 1, minHeight: 0 },
   content: { width: "100%", maxWidth: 560, alignSelf: "center", padding: 20, gap: 22 },
-  hero: { backgroundColor: COLORS.navy, borderRadius: 22, padding: 20, gap: 8 },
-  heroBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: 5,
-    backgroundColor: COLORS.lightTeal,
-    borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  heroBadgeText: { color: COLORS.navy, fontSize: 12, fontWeight: "800" },
-  heroTitle: { color: COLORS.white, fontSize: 23, fontWeight: "800", marginTop: 4 },
-  heroDetail: { color: COLORS.heroText, fontSize: 14, lineHeight: 20 },
-  heroStat: { color: COLORS.white, fontSize: 14, fontWeight: "700", marginTop: 4 },
   section: { gap: 10 },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   sectionTitle: { color: COLORS.navy, fontSize: 19, fontWeight: "800" },
@@ -314,8 +291,8 @@ const styles = StyleSheet.create({
   statIcon: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   statNumber: { color: COLORS.navy, fontSize: 24, fontWeight: "800" },
   statLabel: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
-  actions: { flexDirection: "row", gap: 10 },
-  action: { ...card, flex: 1, minHeight: 96, alignItems: "center", justifyContent: "center", padding: 10, gap: 8 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  action: { ...card, flexGrow: 1, flexBasis: "45%", minHeight: 96, alignItems: "center", justifyContent: "center", padding: 10, gap: 8 },
   actionIcon: {
     width: 42,
     height: 42,
