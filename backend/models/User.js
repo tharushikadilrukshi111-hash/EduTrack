@@ -44,6 +44,12 @@ const userSchema = new mongoose.Schema(
         message: 'Language must be "en" or "si"'
       },
       default: 'en'
+    },
+
+    // Deactivated accounts keep their data but cannot sign in
+    isActive: {
+      type: Boolean,
+      default: true
     }
   },
   {
