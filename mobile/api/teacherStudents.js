@@ -59,6 +59,10 @@ export async function registerStudent(studentData) {
   });
 }
 
+export function approveStudent(studentId) {
+  return apiRequest(`/api/students/${encodeURIComponent(studentId)}/approval`, { method: "POST" });
+}
+
 // Get a single student's details
 export async function getStudentById(studentId) {
   const data = await apiRequest(

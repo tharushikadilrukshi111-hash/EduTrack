@@ -9,6 +9,7 @@ const User = require('./models/User');
 const { requireAuth, requireRole } = require('./middleware/auth');
 const userRoutes = require('./routes/users');
 const studentRoutes = require('./routes/students');
+const { router: studentActivationRoutes } = require('./routes/studentActivation');
 const qrRoutes = require('./routes/qr');
 const classRoutes = require('./routes/classes');
 const materialRoutes = require('./routes/materials');
@@ -65,7 +66,8 @@ app.post('/api/auth/login', async (req, res) => {
 
     const user = await User.findOne(query);
 
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
+    if (!user || (role === 'student' && user.studentActivation && user.studentActivation.status !== 'activated') ||
+        !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({
         message: 'Invalid login details. Please check and try again.'
       });
@@ -180,6 +182,7 @@ app.use('/api/users', userRoutes);
 
 // Student registration and management (teacher only)
 app.use('/api/students', studentRoutes);
+app.use('/api/auth/student-activation', studentActivationRoutes);
 
 // QR code generation and student identification
 app.use('/api/qr', qrRoutes);

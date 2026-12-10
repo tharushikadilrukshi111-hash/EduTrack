@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -7,16 +7,45 @@ import {
   FlatList,
   TouchableOpacity,
   ActivityIndicator,
+  Modal,
+  ScrollView,
   StyleSheet,
 } from "react-native";
 
-import { getStudents } from "../../api/teacherStudents";
+import { approveStudent, getStudents } from "../../api/teacherStudents";
+import { useLanguage } from "../../context/LanguageContext";
+import { LocalizedText } from "../../components/LocalizedTypography";
+import StudentTextAction from "../../components/StudentTextAction";
 
 export default function StudentListScreen({ onAddStudent }) {
+  const { t } = useLanguage();
   const [students, setStudents] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [approval, setApproval] = useState(null);
+  const [approvalError, setApprovalError] = useState(false);
+  const [approvingId, setApprovingId] = useState(null);
+  const approvalRequest = useRef(false);
+
+  async function issueCode(student) {
+    if (approvalRequest.current) return;
+    approvalRequest.current = true;
+    setApprovingId(student.id);
+    setApprovalError(false);
+    try {
+      const result = await approveStudent(student.id);
+      if (typeof result?.code !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(result.code)) throw new Error();
+      setStudents((previous) => previous.map((row) =>
+        row.id === student.id ? { ...row, activationStatus: "approved" } : row));
+      setApproval({ registration: student.registrationNumber, code: result.code });
+    } catch {
+      setApprovalError(true);
+    } finally {
+      approvalRequest.current = false;
+      setApprovingId(null);
+    }
+  }
 
   async function loadStudents(query = "") {
     setLoading(true);
@@ -79,6 +108,7 @@ export default function StudentListScreen({ onAddStudent }) {
       {loading && <ActivityIndicator color="#078692" />}
 
       {!!error && <Text style={styles.error}>{error}</Text>}
+      {approvalError && <LocalizedText accessibilityLiveRegion="polite" style={styles.error}>{t("activation.approvalFailed")}</LocalizedText>}
 
       <FlatList
         style={{ flex: 1 }}
@@ -110,6 +140,17 @@ export default function StudentListScreen({ onAddStudent }) {
             <Text style={styles.subtitle}>
               {item.phone || "No phone"}
             </Text>
+            {["pending", "approved", "activated"].includes(item.activationStatus) && (
+              <LocalizedText style={styles.subtitle}>{t(`activation.${item.activationStatus}`)}</LocalizedText>
+            )}
+            {item.canApprove && (
+              <StudentTextAction
+                label={t(approvingId === item.id ? "common.loading" :
+                  item.activationStatus === "approved" ? "activation.reissue" : "activation.approve")}
+                disabled={Boolean(approvingId)}
+                onPress={() => issueCode(item)}
+              />
+            )}
           </View>
         )}
       />
@@ -122,11 +163,26 @@ export default function StudentListScreen({ onAddStudent }) {
           + Add New Student
         </Text>
       </TouchableOpacity>
+      {approval && (
+        <Modal transparent onRequestClose={() => setApproval(null)}>
+          <View style={styles.overlay}>
+            <ScrollView style={styles.codePanel} contentContainerStyle={styles.codeContent} bounces={false}>
+              <LocalizedText accessibilityRole="header" style={styles.name}>{t("activation.code")}</LocalizedText>
+              <LocalizedText>{t("activation.share", { number: approval.registration })}</LocalizedText>
+              <Text selectable style={styles.name}>{approval.code}</Text>
+              <StudentTextAction label={t("language.done")} onPress={() => setApproval(null)} />
+            </ScrollView>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24, backgroundColor: "#173B6466" },
+  codePanel: { flexGrow: 0, width: "100%", maxWidth: 420, backgroundColor: "#FFFFFF", borderRadius: 16 },
+  codeContent: { padding: 20, gap: 12 },
   container: {
     flex: 1,
     padding: 20,
