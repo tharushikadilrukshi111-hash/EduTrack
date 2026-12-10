@@ -337,13 +337,14 @@ test("all role selections keep internal codes; Teacher login/logout retain token
       assert.equal(env.writes[0][0], "edutrack_token");
       assert.ok(all(tree).some((n) => n.type?.name === "AdminArea" && n.props.page === "dashboard"));
     } else {
-      // Parents can sign in now (EDU-81): same login request, token saved, parent profile shown
+      // Parents can sign in now (EDU-81): same login request, token saved, parent Home shown
       assert.equal(JSON.parse(env.requests[0].options.body).role, "parent");
       assert.equal(env.writes[0][0], "edutrack_token");
       assert.equal(text(tree).includes(tr.t("auth.roleUnavailable")), false);
-      const profile = all(tree).find((n) => n.type?.name === "AdminProfileScreen");
-      assert.equal(profile.props.user.role, "parent");
-      await profile.props.onLogout();
+      const area = all(tree).find((n) => n.type?.name === "ParentAppArea");
+      assert.equal(area.props.user.role, "parent");
+      assert.equal(area.props.page, "dashboard");
+      await area.props.onLogout();
       assert.deepEqual(env.deletes, ["edutrack_token"]);
       assert.ok(text(env.render(AppContent)).includes(tr.t("welcome.heading")));
     }
@@ -467,7 +468,7 @@ test("restoration validates supported roles; Teacher expiry clears only authenti
       n.props.accessibilityLabel === "Home" && n.props.accessibilityState.selected), role === "student");
     assert.equal(all(tree).some((n) => n.type?.name === "AdminArea"), role === "admin");
     // A saved parent session is restored too (EDU-81)
-    assert.equal(all(tree).some((n) => n.type?.name === "AdminProfileScreen" && n.props.user.role === "parent"), role === "parent");
+    assert.equal(all(tree).some((n) => n.type?.name === "ParentAppArea" && n.props.user.role === "parent"), role === "parent");
     assert.doesNotMatch(text(tree), /Could not verify/);
   }
   // A role the app does not know is still refused
@@ -1416,4 +1417,24 @@ test("teacher dashboard: Manage Parents opens the shared parent pages through pa
   assert.equal(parentArea(), undefined);
   // Back on the teacher dashboard, with no extra requests made
   assert.ok(all(env.render(AppContent)).some((n) => n.props?.title === "Manage Parents"));
+});
+
+test("parent pages: App.js hands Home and Profile to ParentAppArea through page state", async () => {
+  const env = environment(), { AppContent, user } = await authenticatedDashboard(env, "parent", "parent-id");
+  const area = () => all(env.render(AppContent)).find((n) => n.type?.name === "ParentAppArea");
+  assert.equal(JSON.parse(env.requests[0].options.body).role, "parent");
+  assert.equal(area().props.page, "dashboard");
+  assert.equal(area().props.user.id, user.id);
+  area().props.onNavigate("parentProfile");
+  assert.equal(area().props.page, "parentProfile");
+  // Teacher and admin pages are not parent pages (navigate is App.js's setPage)
+  const navigate = area().props.onNavigate;
+  for (const page of ["parentList", "adminParents", "adminUsers", "studentList"]) {
+    navigate(page);
+    assert.equal(area(), undefined, page);
+    assert.equal(all(env.render(AppContent)).some((n) => ["AdminArea", "ParentArea"].includes(n.type?.name)), false, page);
+  }
+  navigate("dashboard");
+  assert.equal(area().props.page, "dashboard");
+  assert.equal(env.requests.length, 1);
 });
