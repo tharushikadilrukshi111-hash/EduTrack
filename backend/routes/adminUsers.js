@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 
 const User = require('../models/User');
+const { recentMonths, statsPipeline, buildUserStats } = require('../utils/userStats');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
@@ -121,6 +122,18 @@ router.get('/', async (req, res) => {
     });
   } catch (error) {
     handleError(res, 'List users', error);
+  }
+});
+
+// GET /api/admin/users/stats - numbers for the dashboard charts.
+// Registered before /:id, otherwise "stats" would be read as a user id.
+router.get('/stats', async (req, res) => {
+  try {
+    const { months, since } = recentMonths();
+    const [facet] = await User.aggregate(statsPipeline(since));
+    res.json(buildUserStats(facet, months));
+  } catch (error) {
+    handleError(res, 'User stats', error);
   }
 });
 
