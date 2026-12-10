@@ -98,7 +98,7 @@ test("matching dictionaries: every English/Sinhala leaf and interpolation", () =
     const translator = createI18n(locale);
     for (const [key, text] of leaves(dictionary)) {
       assert.ok(text.trim());
-      const params = { name: "Sadeepa", date: "2026-11-18", grade: 10, email: "admin@example.test", shown: 50, total: 120, active: 110 };
+      const params = { name: "Sadeepa", date: "2026-11-18", grade: 10, number: "EDU-2026-0001", email: "admin@example.test", shown: 50, total: 120, active: 110 };
       assert.equal(translator.t(key, params), text.replace(/%\{(\w+)\}/g, (_, name) => params[name]));
       if (locale === "si" && key !== "language.english") assert.match(text, /[\u0D80-\u0DFF]/);
     }

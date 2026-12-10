@@ -343,6 +343,81 @@ test("all role selections keep internal codes; Teacher login/logout retain token
   }
 });
 
+test("Teacher Student Management offers approval only on manageable rows and reveals the issued code privately", async () => {
+  const env = environment(), { AppContent } = await authenticatedDashboard(env, "teacher");
+  const StudentList = env.load("screens/teacher/StudentListScreen.js").default;
+  button(env.render(AppContent), "Manage Students").props.onPress();
+  const screen = all(env.render(AppContent)).find((node) => node.type === StudentList);
+  const render = () => env.render(() => StudentList(screen.props), 100);
+  const list = (tree) => all(tree).find((node) => node.type === "FlatList").props;
+  const own = { id: "own", registrationNumber: "EDU-2026-0001", activationStatus: "pending", canApprove: true };
+  const other = { id: "other", registrationNumber: "EDU-2026-0002", activationStatus: "pending", canApprove: false };
+  const code = "abcdefghijklmnopqrstuv";
+  env.setResponse((url) => ({
+    ok: true, json: async () => url.endsWith("/approval") ? { code } : { students: [own, other] },
+  }));
+  render();
+  await tick();
+  let tree = render();
+  let rows = list(tree);
+  const [ownRow, otherRow] = rows.data.map((item) => rows.renderItem({ item }));
+  assert.equal(all(otherRow).some((node) => node.props.accessibilityLabel === "Approve and issue code"), false);
+  assert.equal(text(tree).includes(code), false);
+  await button(ownRow, "Approve and issue code").props.onPress();
+  const request = env.requests.at(-1);
+  assert.match(request.url, /\/api\/students\/own\/approval$/);
+  assert.equal(request.options.headers.Authorization, "Bearer test-token");
+  tree = render();
+  rows = list(tree);
+  assert.equal(rows.data[0].activationStatus, "approved");
+  assert.ok(text(tree).includes(code));
+  button(tree, "Done").props.onPress();
+  assert.equal(text(render()).includes(code), false);
+  env.unmount();
+});
+
+test("Student activation checks confirmation, keeps separate eye controls and returns to sign-in", async () => {
+  const env = environment(), AppContent = await loginScreen(env);
+  const Activation = env.load("components/StudentActivationScreen.js").default;
+  const login = env.render(AppContent);
+  all(login).find((node) => node.props.onPress &&
+    text(node) === "First visit? Activate your student account").props.onPress();
+  const screen = all(env.render(AppContent)).find((node) => node.type === Activation);
+  const render = () => env.render(() => Activation(screen.props), 100);
+  const inputs = (tree) => all(tree).filter((node) => node.type === "TextInput");
+  let tree = render();
+  const [registration, code, password, confirm] = inputs(tree);
+  registration.props.onChangeText("edu-2026-0001");
+  code.props.onChangeText("abcdefghijklmnopqrstuv");
+  password.props.onChangeText("private-password");
+  confirm.props.onChangeText("mismatch");
+  tree = render();
+  await button(tree, "Activate account").props.onPress();
+  assert.match(text(render()), /passwords do not match/);
+  assert.equal(env.requests.length, 0);
+  env.setLocale("si");
+  const tr = env.load("localization/i18n.js").createI18n("si");
+  tree = render();
+  const eyes = all(tree).filter((node) => node.props.accessibilityLabel === tr.t("login.showPassword"));
+  assert.equal(eyes.length, 2);
+  eyes[1].props.onPress();
+  tree = render();
+  assert.deepEqual(inputs(tree).slice(2).map((node) => [node.props.value, node.props.secureTextEntry]),
+    [["private-password", true], ["mismatch", false]]);
+  inputs(tree)[3].props.onChangeText("private-password");
+  env.setResponse({ ok: false, status: 403 });
+  await button(render(), tr.t("activation.submit")).props.onPress();
+  assert.ok(text(render()).includes(tr.t("activation.unavailable")));
+  env.setResponse({ ok: true });
+  await button(render(), tr.t("activation.submit")).props.onPress();
+  assert.match(env.requests.at(-1).url, /\/api\/auth\/student-activation$/);
+  const signIn = env.render(AppContent);
+  assert.equal(inputs(signIn)[0].props.value, "EDU-2026-0001");
+  assert.equal(inputs(signIn)[1].props.value, "");
+  assert.equal(env.writes.length, 0);
+  env.unmount();
+});
+
 async function authenticatedDashboard(env, role, id = "test-user") {
   const AppContent = await loginScreen(env, role);
   let tree = env.render(AppContent), inputs = all(tree).filter((n) => n.type === "TextInput");

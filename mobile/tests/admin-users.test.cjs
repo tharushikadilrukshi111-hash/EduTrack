@@ -13,6 +13,14 @@ const plugins = ["@babel/plugin-transform-react-jsx", "@babel/plugin-transform-m
 const tick = () => new Promise((done) => setImmediate(done));
 const API = "http://test.invalid/api/admin/users";
 
+// These values only exercise validation and mocked API responses.
+const TEMPORARY_PASSWORD_FIXTURE = "t".repeat(10);
+const VALID_PASSWORD_FIXTURE = "a".repeat(9);
+const DIFFERENT_PASSWORD_FIXTURE = "b".repeat(9);
+const RESET_PASSWORD_FIXTURE = "c".repeat(14);
+const MISMATCHED_RESET_FIXTURE = "d".repeat(14);
+const temporaryPasswordPattern = new RegExp(TEMPORARY_PASSWORD_FIXTURE);
+
 // Hook-free wrappers are rendered so their text and buttons can be checked
 // PasswordInput has one useState; it always renders in the same order, so its slot is stable
 const EXPANDED = ["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "AdminButton", "PasswordInput", "AdminTabBar", "AdminAvatar",
@@ -163,12 +171,12 @@ test("getUsers sends the admin token and only the filters that are set", async (
 
 test("createUser leaves out an empty password so the server generates one", async () => {
   const env = environment(), api = env.load("api/adminUsers.js");
-  env.respond(() => reply(201, { user: teacher, temporaryPassword: "Temp-Pass1" }));
+  env.respond(() => reply(201, { user: teacher, temporaryPassword: TEMPORARY_PASSWORD_FIXTURE }));
   const data = await api.createUser({ name: "Nimal", email: "nimal@example.test", role: "teacher", password: "" });
   assert.equal(env.requests[0].url, API);
   assert.equal(env.requests[0].options.method, "POST");
   assert.deepEqual(body(env.requests[0]), { name: "Nimal", email: "nimal@example.test", role: "teacher" });
-  assert.equal(data.temporaryPassword, "Temp-Pass1");
+  assert.equal(data.temporaryPassword, TEMPORARY_PASSWORD_FIXTURE);
   assert.deepEqual(plain(api.CREATABLE_ROLES), ["teacher", "parent", "admin"]);
 });
 
@@ -227,8 +235,8 @@ test("edit form sends only real changes and checks the new password", () => {
   assert.equal(getProfileChanges(teacher, "Nimal", "bad").error, "auth.invalidEmail");
 
   assert.equal(checkNewPassword("short", "short"), "admin.passwordLength");
-  assert.equal(checkNewPassword("password1", "password2"), "admin.passwordMismatch");
-  assert.equal(checkNewPassword("password1", "password1"), null);
+  assert.equal(checkNewPassword(VALID_PASSWORD_FIXTURE, DIFFERENT_PASSWORD_FIXTURE), "admin.passwordMismatch");
+  assert.equal(checkNewPassword(VALID_PASSWORD_FIXTURE, VALID_PASSWORD_FIXTURE), null);
   // Sinhala letters take 3 bytes each: 24 fit in 72 bytes, 25 do not
   assert.equal(checkNewPassword("අ".repeat(24), "අ".repeat(24)), null);
   assert.equal(checkNewPassword("අ".repeat(25), "අ".repeat(25)), "admin.passwordLength");
@@ -328,7 +336,7 @@ test("create user: saving state, then the temporary password is shown once", asy
   const Create = env.load("screens/admin/AdminCreateUserScreen.js").default;
   const done = [];
   const props = { onDone: () => done.push(true) };
-  env.respond(() => reply(201, { user: { ...parent, isActive: true }, temporaryPassword: "Temp-Pass1" }));
+  env.respond(() => reply(201, { user: { ...parent, isActive: true }, temporaryPassword: TEMPORARY_PASSWORD_FIXTURE }));
   let tree = env.render(Create, props);
   inputs(tree)[0].props.onChangeText(" Kamala Silva ");
   inputs(tree)[1].props.onChangeText(" kamala@example.test ");
@@ -345,12 +353,12 @@ test("create user: saving state, then the temporary password is shown once", asy
   assert.deepEqual(body(env.requests[0]), { name: "Kamala Silva", email: "kamala@example.test", role: "parent" });
   tree = env.render(Create, props);
   assert.match(text(tree), /User created/);
-  assert.match(text(tree), /Temp-Pass1/);
+  assert.match(text(tree), temporaryPasswordPattern);
   assert.match(text(tree), /will not be shown again/);
 
   button(tree, "Create another user").props.onPress();
   tree = env.render(Create, props);
-  assert.doesNotMatch(text(tree), /Temp-Pass1/);
+  assert.doesNotMatch(text(tree), temporaryPasswordPattern);
   assert.equal(inputs(tree)[0].props.value, "");
   button(tree, "Back").props.onPress();
   assert.equal(done.length, 1);
@@ -397,8 +405,8 @@ test("edit user: password reset checks both boxes and clears them after saving",
   const Edit = env.load("screens/admin/AdminEditUserScreen.js").default;
   const props = { user: teacher, currentUserId: "me", onBack() {} };
   let tree = env.render(Edit, props);
-  inputs(tree)[2].props.onChangeText("new-password-1");
-  inputs(tree)[3].props.onChangeText("new-password-2");
+  inputs(tree)[2].props.onChangeText(RESET_PASSWORD_FIXTURE);
+  inputs(tree)[3].props.onChangeText(MISMATCHED_RESET_FIXTURE);
   tree = env.render(Edit, props);
   button(tree, "Reset password").props.onPress();
   tree = env.render(Edit, props);
@@ -406,10 +414,10 @@ test("edit user: password reset checks both boxes and clears them after saving",
   assert.equal(env.requests.length, 0);
 
   env.respond(() => reply(200, { user: teacher }));
-  inputs(tree)[3].props.onChangeText("new-password-1");
+  inputs(tree)[3].props.onChangeText(RESET_PASSWORD_FIXTURE);
   tree = env.render(Edit, props);
   await button(tree, "Reset password").props.onPress();
-  assert.deepEqual(body(env.requests[0]), { password: "new-password-1" });
+  assert.deepEqual(body(env.requests[0]), { password: RESET_PASSWORD_FIXTURE });
   tree = env.render(Edit, props);
   assert.match(text(tree), /Password reset\./);
   assert.equal(inputs(tree)[2].props.value, "");
@@ -435,8 +443,8 @@ test("edit user: each password field has its own eye icon, and saving resets the
   // A new key after saving makes React re-create both fields, hidden again
   const keyBefore = inputs(tree)[2].props.key;
   env.respond(() => reply(200, { user: teacher }));
-  inputs(tree)[2].props.onChangeText("new-password-1");
-  inputs(tree)[3].props.onChangeText("new-password-1");
+  inputs(tree)[2].props.onChangeText(RESET_PASSWORD_FIXTURE);
+  inputs(tree)[3].props.onChangeText(RESET_PASSWORD_FIXTURE);
   tree = env.render(Edit, props);
   await button(tree, "Reset password").props.onPress();
   tree = env.render(Edit, props);
@@ -843,7 +851,7 @@ test("create user: role options with icons, and a success view with avatar and k
   const env = environment();
   const Create = env.load("screens/admin/AdminCreateUserScreen.js").default;
   const { ROLE_STYLES } = env.load("screens/admin/adminTheme.js");
-  env.respond(() => reply(201, { user: { ...parent, isActive: true }, temporaryPassword: "Temp-Pass1" }));
+  env.respond(() => reply(201, { user: { ...parent, isActive: true }, temporaryPassword: TEMPORARY_PASSWORD_FIXTURE }));
   const props = { onDone() {} };
   let tree = env.render(Create, props);
   for (const role of ["teacher", "parent", "admin"]) {

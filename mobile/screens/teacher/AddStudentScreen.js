@@ -1,7 +1,6 @@
 
 import React, { useState } from "react";
 import {
-  View,
   Text,
   TextInput,
   TouchableOpacity,
@@ -12,8 +11,10 @@ import {
 } from "react-native";
 
 import { registerStudent } from "../../api/teacherStudents";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function AddStudentScreen({ onBack }) {
+  const { t } = useLanguage();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -39,16 +40,10 @@ export default function AddStudentScreen({ onBack }) {
         dateOfBirth: dateOfBirth.trim(),
       });
 
-      const message =
-        `Registration Number: ${data.student.registrationNumber}` +
-        (data.temporaryPassword
-          ? `\nTemporary Password: ${data.temporaryPassword}`
-          : "");
-
       Alert.alert(
-        "Student Registered",
-        message,
-        [{ text: "OK", onPress: onBack }],
+        t("activation.registeredTitle"),
+        t("activation.registered", { number: data.student.registrationNumber }),
+        [{ text: t("common.continue"), onPress: onBack }],
         { cancelable: false }
       );
     } catch (err) {

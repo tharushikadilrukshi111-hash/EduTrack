@@ -37,6 +37,16 @@ const userSchema = new mongoose.Schema(
       required: [true, 'Password hash is required']
     },
 
+    studentActivation: {
+      type: new mongoose.Schema({
+        teacherId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        status: { type: String, enum: ['pending', 'approved', 'activated'], required: true },
+        codeDigest: { type: String, select: false },
+        expiresAt: Date
+      }, { _id: false }),
+      default: undefined
+    },
+
     language: {
       type: String,
       enum: {
