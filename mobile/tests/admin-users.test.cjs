@@ -622,9 +622,11 @@ test("Profile tab: name, email, role, language and logout with a loading state",
   };
   let tree = env.render(Profile, props);
   const shown = text(tree);
-  for (const part of ["Sadeepa Admin", "SA", "admin@example.test", "Administrator", "Email address", "Role"]) {
+  // Before the profile loads, the header uses the signed-in user (details follow from /api/profile)
+  for (const part of ["Sadeepa Admin", "SA", "admin@example.test", "Administrator", "Settings"]) {
     assert.ok(shown.includes(part), part);
   }
+  assert.ok(all(tree).some((n) => n.props?.accessibilityLabel === "Loading profile..."));
   assert.ok(find(tree, "LanguageSettings"));
 
   const pending = button(tree, "Log out").props.onPress();
