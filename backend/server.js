@@ -179,6 +179,7 @@ app.get(
 
 // User settings (language preference)
 app.use('/api/users', userRoutes);
+app.use('/api/profile', require('./routes/profile'));
 
 // Student registration and management (teacher only)
 app.use('/api/students', studentRoutes);
