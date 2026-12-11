@@ -3,12 +3,13 @@ import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, TouchableOpa
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLanguage } from "../../context/LanguageContext";
 import { LocalizedText } from "../../components/LocalizedTypography";
-import LanguageSettings from "../../components/LanguageSettings";
-import { clearPhotoCache, getProfile, photoSource, removePhoto, uploadPhoto } from "../../api/profile";
+import { clearPhotoCache, getProfile, photoSource, removePhoto, saveLanguage, uploadPhoto } from "../../api/profile";
 import AdminAvatar from "./AdminAvatar";
 import AdminButton from "./AdminButton";
 import { AdminNotice, RoleBadge } from "./AdminParts";
+import ChangePasswordScreen from "./ChangePasswordScreen";
 import ProfileEditScreen from "./ProfileEditScreen";
+import ProfileSettings from "./ProfileSettings";
 import { COLORS } from "./adminTheme";
 
 // Square crop and medium quality keep a phone photo well under the 2 MB limit
@@ -28,8 +29,9 @@ export function memberSince(iso, t) {
 // Profile tab for admins and parents: photo, details, children (parents) and settings.
 // "user" is the signed-in user from App.js; it fills the header until the profile loads,
 // and keeps Settings and Log out usable even if loading fails.
-export default function AdminProfileScreen({ user, onLogout }) {
-  const { t, language } = useLanguage();
+// onUserUpdated (optional) gets { name } after a name change, so App.js can update the Home greeting.
+export default function AdminProfileScreen({ user, onLogout, onUserUpdated }) {
+  const { t, language, setLanguage } = useLanguage();
   const [profile, setProfile] = useState(null);
   const [photo, setPhoto] = useState(null); // Image source, or null for initials
   const [loading, setLoading] = useState(true);
@@ -40,7 +42,13 @@ export default function AdminProfileScreen({ user, onLogout }) {
   const [notice, setNotice] = useState(null); // { type, key } or { type, message }
   const [editing, setEditing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [languageSaving, setLanguageSaving] = useState(false);
+  const [languageError, setLanguageError] = useState(false);
   const requestId = useRef(0);
+  const languageBusy = useRef(false);
 
   async function showProfile(next) {
     setProfile(next);
@@ -81,8 +89,29 @@ export default function AdminProfileScreen({ user, onLogout }) {
     };
   }, []);
 
+  // The language changes on screen at once (and is saved on this phone),
+  // then it is saved to the account with PATCH /api/users/me/language.
+  // Tapping the chosen language again retries after a failed save.
+  async function chooseLanguage(code) {
+    if (languageBusy.current || (code === language && !languageError)) return;
+    languageBusy.current = true;
+    setLanguageSaving(true);
+    setLanguageError(false);
+    try {
+      const savedHere = await setLanguage(code);
+      await saveLanguage(code);
+      setLanguageError(!savedHere);
+    } catch {
+      setLanguageError(true);
+    } finally {
+      languageBusy.current = false;
+      setLanguageSaving(false);
+    }
+  }
+
   async function handleLogout() {
     if (loggingOut) return;
+    setConfirmingLogout(false);
     setLoggingOut(true);
     try {
       // App.js shows an alert itself if the saved session cannot be removed
@@ -147,6 +176,18 @@ export default function AdminProfileScreen({ user, onLogout }) {
     }
   }
 
+  if (changingPassword) {
+    return (
+      <ChangePasswordScreen
+        onCancel={() => setChangingPassword(false)}
+        onChanged={() => {
+          setChangingPassword(false);
+          setNotice({ type: "success", key: "profile.password.changed" });
+        }}
+      />
+    );
+  }
+
   if (editing && profile) {
     return (
       <ProfileEditScreen
@@ -156,6 +197,7 @@ export default function AdminProfileScreen({ user, onLogout }) {
           setEditing(false);
           setNotice({ type: "success", key: "profile.saved" });
           showProfile(next);
+          onUserUpdated?.({ name: next.name });
         }}
       />
     );
@@ -313,35 +355,22 @@ export default function AdminProfileScreen({ user, onLogout }) {
         </View>
       )}
 
-      {/* Settings: language and log out (more settings come in Part 3) */}
-      <View style={styles.section}>
-        <LocalizedText accessibilityRole="header" style={styles.sectionTitle}>{t("profile.settings")}</LocalizedText>
-        <View style={[styles.card, styles.language]}>
-          <View style={styles.rowIcon}>
-            <Ionicons name="language-outline" size={20} color={COLORS.teal} accessible={false} />
-          </View>
-          <View style={styles.rowBody}>
-            <LanguageSettings />
-          </View>
-        </View>
-
-        {loggingOut ? (
-          <View style={styles.loggingOut} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={COLORS.teal} accessibilityLabel={t("admin.loggingOut")} />
-            <LocalizedText style={styles.rowLabel}>{t("admin.loggingOut")}</LocalizedText>
-          </View>
-        ) : (
-          <TouchableOpacity
-            style={styles.logout}
-            onPress={handleLogout}
-            accessibilityRole="button"
-            accessibilityLabel={t("common.logout")}
-          >
-            <Ionicons name="log-out-outline" size={20} color={COLORS.danger} accessible={false} />
-            <LocalizedText style={styles.logoutText}>{t("common.logout")}</LocalizedText>
-          </TouchableOpacity>
-        )}
-      </View>
+      <ProfileSettings
+        languageSaving={languageSaving}
+        languageError={languageError}
+        onChooseLanguage={chooseLanguage}
+        onChangePassword={() => {
+          setNotice(null);
+          setChangingPassword(true);
+        }}
+        helpOpen={helpOpen}
+        onToggleHelp={() => setHelpOpen((open) => !open)}
+        confirmingLogout={confirmingLogout}
+        loggingOut={loggingOut}
+        onLogoutPress={() => setConfirmingLogout(true)}
+        onConfirmLogout={handleLogout}
+        onCancelLogout={() => setConfirmingLogout(false)}
+      />
     </ScrollView>
   );
 }
@@ -396,20 +425,6 @@ const styles = StyleSheet.create({
   rowValue: { color: COLORS.navy, fontSize: 15, fontWeight: "700" },
   empty: { alignItems: "center", paddingVertical: 20, gap: 6 },
   emptyText: { color: COLORS.muted, fontSize: 14, textAlign: "center" },
-  language: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
-  loggingOut: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, minHeight: 52 },
-  logout: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    minHeight: 52,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: COLORS.danger,
-    backgroundColor: COLORS.white,
-  },
-  logoutText: { color: COLORS.danger, fontSize: 16, fontWeight: "800" },
   skeleton: { backgroundColor: COLORS.skeleton, borderRadius: 8 },
   skeletonIcon: { width: 38, height: 38, borderRadius: 10 },
   skeletonShort: { width: "30%", height: 10 },
