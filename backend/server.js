@@ -189,12 +189,14 @@ app.use('/api/qr', qrRoutes);
 
 // Class management and enrolment
 app.use('/api/classes', classRoutes);
+app.use('/api/attendance', require('./routes/attendance'));
 
 // Learning materials upload and download
 app.use('/api/materials', materialRoutes);
 
 // Parent accounts (teacher/admin) and parent read-only APIs
 app.use('/api/parents', parentManageRoutes);
+app.use('/api/parent', require('./routes/parentAttendance'));
 app.use('/api/parent', parentRoutes);
 
 // Admin user account management (admin only)

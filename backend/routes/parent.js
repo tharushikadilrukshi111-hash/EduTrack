@@ -132,3 +132,4 @@ router.get('/children/:studentId/payments', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.getLinkedStudent = getLinkedStudent;
