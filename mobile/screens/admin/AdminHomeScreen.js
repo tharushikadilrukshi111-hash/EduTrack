@@ -10,14 +10,14 @@ import {
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLanguage } from "../../context/LanguageContext";
 import { LocalizedText } from "../../components/LocalizedTypography";
-import { getUsers } from "../../api/adminUsers";
+import { getUserStats, getUsers } from "../../api/adminUsers";
 import AdminAvatar from "./AdminAvatar";
 import { HeroCard, RoleBadge, StatusBadge } from "./AdminParts";
 import { COLORS, greetingKey, roleStyle } from "./adminTheme";
 
 const RECENT_COUNT = 5;
 
-// Each stat card asks the server for the "total" of one filter.
+// Each stat card shows one number from GET /api/admin/users/stats.
 // Tapping the card opens the user list with the same filter.
 export const STAT_CARDS = [
   { id: "total", icon: "people-circle-outline", filter: {} },
@@ -28,26 +28,24 @@ export const STAT_CARDS = [
   { id: "inactive", icon: "person-remove-outline", filter: { active: false } },
 ];
 
-// Loads every count in parallel. The "total" request is sorted newest first,
-// so its first users are also the "recently added" list (no extra request).
+// Two requests in parallel: the stats (every card number comes from one answer)
+// and the user list, which is sorted newest first for "recently added".
 export async function loadDashboardData() {
-  const results = await Promise.all(STAT_CARDS.map((card) => getUsers(card.filter)));
+  const [stats, newest] = await Promise.all([getUserStats(), getUsers()]);
+  if (!Array.isArray(newest?.users)) throw new Error("Unexpected dashboard response.");
 
   const counts = {};
-  STAT_CARDS.forEach((card, i) => {
-    const total = results[i]?.total;
-    if (!Number.isInteger(total)) throw new Error("Unexpected dashboard response.");
-    counts[card.id] = total;
+  STAT_CARDS.forEach((card) => {
+    if (card.role) counts[card.id] = stats.byRole[card.role];
+    else counts[card.id] = card.id === "inactive" ? stats.inactive : stats.total;
   });
 
-  const users = results[0].users;
-  if (!Array.isArray(users)) throw new Error("Unexpected dashboard response.");
-
-  return { counts, recent: users.slice(0, RECENT_COUNT) };
+  return { counts, recent: newest.users.slice(0, RECENT_COUNT) };
 }
 
-// Admin Home tab: greeting, live user counts, quick actions and newest users
-export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSelectUser, onOpenParents }) {
+// Admin Home tab: greeting, live user counts, quick actions and newest users.
+// The charts live on their own Insights tab (AdminInsightsScreen).
+export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSelectUser, onOpenParents, onOpenInsights }) {
   const { t } = useLanguage();
   const [data, setData] = useState(null); // { counts, recent }
   const [loading, setLoading] = useState(true);
@@ -185,6 +183,7 @@ export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSel
             { label: "admin.manageUsers", icon: "people-outline", onPress: () => onOpenUsers({}) },
             { label: "admin.inactiveUsers", icon: "person-remove-outline", onPress: () => onOpenUsers({ active: false }) },
             { label: "admin.manageParents", icon: "link-outline", onPress: onOpenParents },
+            { label: "admin.viewInsights", icon: "stats-chart-outline", onPress: onOpenInsights },
           ].map((action) => (
             <TouchableOpacity
               key={action.label}
