@@ -45,7 +45,7 @@ export async function loadDashboardData() {
 
 // Admin Home tab: greeting, live user counts, quick actions and newest users.
 // The charts live on their own Insights tab (AdminInsightsScreen).
-export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSelectUser, onOpenParents, onOpenInsights }) {
+export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onAddStudent, onSelectUser, onOpenParents, onOpenInsights }) {
   const { t } = useLanguage();
   const [data, setData] = useState(null); // { counts, recent }
   const [loading, setLoading] = useState(true);
@@ -180,6 +180,7 @@ export default function AdminHomeScreen({ user, onOpenUsers, onCreateUser, onSel
         <View style={styles.actions}>
           {[
             { label: "admin.addUser", icon: "person-add-outline", onPress: onCreateUser },
+            { label: "admin.addStudent.title", icon: "school-outline", onPress: onAddStudent },
             { label: "admin.manageUsers", icon: "people-outline", onPress: () => onOpenUsers({}) },
             { label: "admin.inactiveUsers", icon: "person-remove-outline", onPress: () => onOpenUsers({ active: false }) },
             { label: "admin.manageParents", icon: "link-outline", onPress: onOpenParents },

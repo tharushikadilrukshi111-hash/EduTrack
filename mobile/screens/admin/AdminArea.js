@@ -7,12 +7,13 @@ import AdminCreateUserScreen from "./AdminCreateUserScreen";
 import AdminEditUserScreen from "./AdminEditUserScreen";
 import AdminProfileScreen from "./AdminProfileScreen";
 import AdminInsightsScreen from "./AdminInsightsScreen";
+import AdminAddStudentScreen from "./AdminAddStudentScreen";
 import ParentArea, { ADMIN_PARENT_PAGES } from "../parents/ParentArea";
 import AdminTabBar, { ADMIN_TABS } from "./AdminTabBar";
 import { COLORS } from "./adminTheme";
 
 // Every App.js page value that belongs to the admin area
-export const ADMIN_PAGES = ["dashboard", "adminUsers", "adminInsights", "adminProfile", "adminCreateUser", "adminEditUser",
+export const ADMIN_PAGES = ["dashboard", "adminUsers", "adminInsights", "adminProfile", "adminCreateUser", "adminAddStudent", "adminEditUser",
   ...Object.values(ADMIN_PARENT_PAGES)];
 
 // Chooses the admin screen for App.js's "page" and remembers small bits of
@@ -31,6 +32,11 @@ export default function AdminArea({ page, user, onNavigate, onLogout }) {
   function openCreate() {
     setReturnPage(page);
     onNavigate("adminCreateUser");
+  }
+
+  function openAddStudent() {
+    setReturnPage(page);
+    onNavigate("adminAddStudent");
   }
 
   function openEdit(item) {
@@ -67,6 +73,8 @@ export default function AdminArea({ page, user, onNavigate, onLogout }) {
     content = <AdminProfileScreen user={user} onLogout={onLogout} />;
   } else if (page === "adminCreateUser") {
     content = <AdminCreateUserScreen onDone={() => onNavigate(returnPage)} />;
+  } else if (page === "adminAddStudent") {
+    content = <AdminAddStudentScreen onDone={() => onNavigate(returnPage)} />;
   } else if (page === "adminEditUser") {
     content = (
       <AdminEditUserScreen
@@ -82,6 +90,7 @@ export default function AdminArea({ page, user, onNavigate, onLogout }) {
         user={user}
         onOpenUsers={openUsers}
         onCreateUser={openCreate}
+        onAddStudent={openAddStudent}
         onSelectUser={openEdit}
         onOpenParents={() => onNavigate(ADMIN_PARENT_PAGES.list)}
         onOpenInsights={() => onNavigate("adminInsights")}
