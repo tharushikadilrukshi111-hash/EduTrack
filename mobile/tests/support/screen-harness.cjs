@@ -35,6 +35,19 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
   // Share.share and a web clipboard are recorded, so copy buttons can be checked
   let shareResult = async () => ({ action: "sharedAction" });
   let navigator;
+  // expo-image-picker stand-in: permissions granted and the picker cancelled unless a test says otherwise
+  const pickerCalls = [];
+  let pickerSetup = {};
+  const pickerStep = (name, fallback) => async (...args) => {
+    pickerCalls.push([name, ...args]);
+    return name in pickerSetup ? pickerSetup[name](...args) : fallback;
+  };
+  const picker = {
+    requestCameraPermissionsAsync: pickerStep("requestCameraPermissionsAsync", { granted: true, status: "granted" }),
+    requestMediaLibraryPermissionsAsync: pickerStep("requestMediaLibraryPermissionsAsync", { granted: true, status: "granted" }),
+    launchCameraAsync: pickerStep("launchCameraAsync", { canceled: true, assets: null }),
+    launchImageLibraryAsync: pickerStep("launchImageLibraryAsync", { canceled: true, assets: null }),
+  };
   let cursor = 0, pending = [], locale = "en", token = startToken;
   let respond = () => reply(200, {});
   const React = {
@@ -90,6 +103,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
       module, exports: module.exports,
       process: { env: { EXPO_PUBLIC_API_URL: API_URL } },
       navigator,
+      FormData: FakeFormData,
       fetch: async (url, options) => { requests.push({ url, options }); return respond(url, options); },
       require(name) {
         if (name === "react") return React;
@@ -100,6 +114,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
         if (name === "expo-font") return { useFonts: () => [false, null] };
         if (name.endsWith(".ttf")) return name;
         if (name === "expo-secure-store") return { getItemAsync: async () => token };
+        if (name === "expo-image-picker") return picker;
         return name.startsWith(".") ? load(path.resolve(path.dirname(file), `${name}.js`)) : require(resolve(name));
       },
     }, { filename: file });
@@ -111,6 +126,9 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     // Call before load(): the web clipboard a screen sees
     setNavigator: (value) => { navigator = value; },
     setShareResult: (fn) => { shareResult = fn; },
+    pickerCalls,
+    // e.g. setPicker({ launchImageLibraryAsync: () => ({ canceled: false, assets: [asset] }) })
+    setPicker: (setup) => { pickerSetup = setup; },
     setToken: (value) => { token = value; },
     setLocale: (value) => { locale = value; },
     respond: (fn) => { respond = fn; },
@@ -121,6 +139,12 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
       return tree;
     },
   };
+}
+
+// FormData stand-in that keeps what was appended, so uploads can be checked
+class FakeFormData {
+  constructor() { this.parts = []; }
+  append(...args) { this.parts.push(args); }
 }
 
 function deferred() {
