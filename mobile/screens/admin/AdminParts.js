@@ -7,14 +7,14 @@ import { COLORS, roleStyle } from "./adminTheme";
 
 // Small building blocks used by several admin screens, so they look the same
 
-// Colored pill with the role's icon and name
-export function RoleBadge({ role }) {
+// Colored pill with the role's icon and name ("label" replaces the short role name)
+export function RoleBadge({ role, label }) {
   const { t } = useLanguage();
   const { icon, color, background } = roleStyle(role);
   return (
     <View style={[styles.pill, { backgroundColor: background }]}>
       <Ionicons name={icon} size={12} color={color} accessible={false} />
-      <LocalizedText style={[styles.pillText, { color }]}>{t(`admin.roleNames.${role}`)}</LocalizedText>
+      <LocalizedText style={[styles.pillText, { color }]}>{label || t(`admin.roleNames.${role}`)}</LocalizedText>
     </View>
   );
 }

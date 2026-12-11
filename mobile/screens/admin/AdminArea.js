@@ -19,7 +19,7 @@ export const ADMIN_PAGES = ["dashboard", "adminUsers", "adminInsights", "adminPr
 // Chooses the admin screen for App.js's "page" and remembers small bits of
 // admin-only state (list filter, selected user, where Back should return to).
 // Navigation itself is still App.js's page state: onNavigate is setPage.
-export default function AdminArea({ page, user, onNavigate, onLogout }) {
+export default function AdminArea({ page, user, onNavigate, onLogout, onUserUpdated }) {
   const [listFilter, setListFilter] = useState({});
   const [selectedUser, setSelectedUser] = useState(null);
   const [returnPage, setReturnPage] = useState("dashboard");
@@ -70,7 +70,7 @@ export default function AdminArea({ page, user, onNavigate, onLogout }) {
   } else if (page === "adminInsights") {
     content = <AdminInsightsScreen />;
   } else if (page === "adminProfile") {
-    content = <AdminProfileScreen user={user} onLogout={onLogout} />;
+    content = <AdminProfileScreen user={user} onLogout={onLogout} onUserUpdated={onUserUpdated} />;
   } else if (page === "adminCreateUser") {
     content = <AdminCreateUserScreen onDone={() => onNavigate(returnPage)} />;
   } else if (page === "adminAddStudent") {

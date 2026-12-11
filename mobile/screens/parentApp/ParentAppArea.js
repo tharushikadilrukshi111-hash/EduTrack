@@ -18,12 +18,12 @@ export const PARENT_APP_PAGES = PARENT_TABS.map((tab) => tab.page);
 // The signed-in parent's app (EDU-81): Home and Profile tabs.
 // Navigation is still App.js's page state (onNavigate is setPage).
 // It remembers the chosen child, so going to Profile and back keeps the same child.
-export default function ParentAppArea({ page, user, onNavigate, onLogout }) {
+export default function ParentAppArea({ page, user, onNavigate, onLogout, onUserUpdated }) {
   const [selectedChildId, setSelectedChildId] = useState(null);
 
   const content =
     page === "parentProfile" ? (
-      <AdminProfileScreen user={user} onLogout={onLogout} />
+      <AdminProfileScreen user={user} onLogout={onLogout} onUserUpdated={onUserUpdated} />
     ) : (
       <ParentHomeScreen user={user} selectedChildId={selectedChildId} onSelectChild={setSelectedChildId} />
     );

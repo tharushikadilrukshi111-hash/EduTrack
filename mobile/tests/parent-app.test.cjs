@@ -135,7 +135,10 @@ test("profile screen shows the signed-in parent's own role", async () => {
   assert.match(text(tree), /Parent \/ Guardian/);
   assert.doesNotMatch(text(tree), /Administrator/);
   assert.ok(all(tree).some((n) => n.type === "Ionicons" && n.props.name === "people-outline"));
-  await all(tree).find((n) => n.props?.accessibilityLabel === "Log out").props.onPress();
+  all(tree).find((n) => n.props?.accessibilityLabel === "Log out").props.onPress();
+  const confirm = env.render(Profile, { user, onLogout: async () => { loggedOut += 1; } });
+  assert.equal(loggedOut, 0, "Log out asks first");
+  await all(confirm).find((n) => n.props?.accessibilityLabel === "Yes, log out").props.onPress();
   await tick();
   assert.equal(loggedOut, 1);
 });

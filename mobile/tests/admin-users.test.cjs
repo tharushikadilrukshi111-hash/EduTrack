@@ -622,12 +622,21 @@ test("Profile tab: name, email, role, language and logout with a loading state",
   };
   let tree = env.render(Profile, props);
   const shown = text(tree);
-  for (const part of ["Sadeepa Admin", "SA", "admin@example.test", "Administrator", "Email address", "Role"]) {
+  // Before the profile loads, the header uses the signed-in user (details follow from /api/profile)
+  for (const part of ["Sadeepa Admin", "SA", "admin@example.test", "Administrator", "Settings"]) {
     assert.ok(shown.includes(part), part);
   }
-  assert.ok(find(tree, "LanguageSettings"));
+  assert.ok(all(tree).some((n) => n.props?.accessibilityLabel === "Loading profile..."));
+  // Settings: English / Sinhala, change password, help and the app version
+  for (const label of ["English", "සිංහල", "Change password", "Help and contact"]) assert.ok(button(tree, label), label);
+  assert.ok(all(tree).some((n) => n.props?.accessibilityLabel === "App version: 1.0.0"));
 
-  const pending = button(tree, "Log out").props.onPress();
+  // Log out asks first
+  button(tree, "Log out").props.onPress();
+  tree = env.render(Profile, props);
+  assert.match(text(tree), /Log out of EduTrack\?/);
+  assert.equal(calls, 0);
+  const pending = button(tree, "Yes, log out").props.onPress();
   tree = env.render(Profile, props);
   assert.match(text(tree), /Logging out/);
   assert.equal(all(tree).some((n) => n.props?.accessibilityLabel === "Log out"), false);

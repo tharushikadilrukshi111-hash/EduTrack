@@ -725,9 +725,9 @@ role === "teacher" &&
 
   </View>
 ) : user?.role === "admin" && role === "admin" && ADMIN_PAGES.includes(page) ? (
-          <AdminArea page={page} user={user} onNavigate={setPage} onLogout={logOut} />
+          <AdminArea page={page} user={user} onNavigate={setPage} onLogout={logOut} onUserUpdated={(changes) => setUser((current) => ({ ...current, ...changes }))} />
         ) : user?.role === "parent" && role === "parent" && PARENT_APP_PAGES.includes(page) ? (
-          <ParentAppArea page={page} user={user} onNavigate={setPage} onLogout={logOut} />
+          <ParentAppArea page={page} user={user} onNavigate={setPage} onLogout={logOut} onUserUpdated={(changes) => setUser((current) => ({ ...current, ...changes }))} />
         ) : studentId && ["dashboard", "myClasses", "studentProgress", "studentProfile"].includes(page) ? (
           <StudentDashboard
             student={user}
