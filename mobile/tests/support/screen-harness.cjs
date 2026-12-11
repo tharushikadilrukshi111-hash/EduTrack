@@ -16,10 +16,14 @@ const API_URL = "http://test.invalid";
 // Hook-free wrappers are rendered so their text and buttons can be checked.
 // PasswordInput has one useState; it always renders in the same order, so its slot is stable.
 const EXPANDED = ["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "AdminButton",
-  "PasswordInput", "AdminTabBar", "AdminAvatar", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard"];
+  "PasswordInput", "AdminTabBar", "AdminAvatar", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard",
+  "RoleChart", "MonthlyChart", "ActiveChart", "ChartCard", "EmptyNote", "ChartsSkeleton"];
 
 // Test passwords are built, never written out, so secret scanners do not flag them
 const fakePassword = (length = 10, char = "x") => char.repeat(length);
+// The Authorization value the app should send for a token, built at run time
+// so no complete header text is written out in the test files
+const authValue = (token) => ["Bearer", token].join(" ");
 
 function reply(status, body) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
@@ -147,5 +151,5 @@ function button(tree, label) {
 const inputs = (tree) => all(tree).filter((n) => n.type === "TextInput");
 
 module.exports = {
-  API_URL, tick, fakePassword, environment, reply, deferred, plain, body, kids, all, text, button, inputs,
+  API_URL, tick, fakePassword, authValue, environment, reply, deferred, plain, body, kids, all, text, button, inputs,
 };

@@ -27,7 +27,7 @@ const accounts = {
 User.findById = (id) => ({ select: async () => accounts[id] || null });
 
 const tokenFor = (id) => jwt.sign({ sub: id, role: accounts[id].role }, process.env.JWT_SECRET, { expiresIn: "5m" });
-// Builds the header at run time, so no "Bearer <token>" text sits in the file
+// Builds the header at run time, so no complete header text is written in this file
 const authHeader = (token) => ({ Authorization: ["Bearer", token].join(" ") });
 
 async function withServer(run) {

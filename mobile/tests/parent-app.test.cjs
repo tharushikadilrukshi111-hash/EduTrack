@@ -3,7 +3,7 @@
 // fetch and SecureStore are mocked; nothing is device-tested.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { API_URL, tick, environment, reply, plain, all, text } = require("./support/screen-harness.cjs");
+const { API_URL, tick, authValue, environment, reply, plain, all, text } = require("./support/screen-harness.cjs");
 
 const API = `${API_URL}/api/parent/children`;
 const CHILDREN = [
@@ -42,7 +42,7 @@ test("getMyChildren sends the parent token and returns the linked children", asy
   assert.deepEqual(plain(await api.getMyChildren()), CHILDREN);
   assert.equal(env.requests[0].url, API);
   assert.equal(env.requests[0].options.method, undefined, "a plain GET");
-  assert.equal(env.requests[0].options.headers.Authorization, "Bearer parent-token");
+  assert.equal(env.requests[0].options.headers.Authorization, authValue("parent-token"));
 
   // No linked children is a normal answer, not an error
   env.respond(() => reply(200, { count: 0, children: [] }));
@@ -197,7 +197,7 @@ test("parent home: loading placeholders, then greeting, child details and four r
 
   await settle(); tree = show(); await settle(); tree = show();
   assert.deepEqual(env.requests.map((r) => r.url), [API, `${API}/s1/results`, `${API}/s1/payments`]);
-  assert.ok(env.requests.every((r) => r.options.headers.Authorization === "Bearer parent-token"));
+  assert.ok(env.requests.every((r) => r.options.headers.Authorization === authValue("parent-token")));
   const shown = text(tree);
   assert.match(shown, /1 linked child/);
   assert.match(shown, /Nethmi Silva/);

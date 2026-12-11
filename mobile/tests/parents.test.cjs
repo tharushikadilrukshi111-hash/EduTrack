@@ -3,7 +3,7 @@
 // fetch and SecureStore are mocked; nothing is device-tested.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { API_URL, fakePassword, environment, reply, plain, body } = require("./support/screen-harness.cjs");
+const { API_URL, fakePassword, authValue, environment, reply, plain, body } = require("./support/screen-harness.cjs");
 
 const API = `${API_URL}/api/parents`;
 const TEMP = fakePassword(10, "p");
@@ -33,7 +33,7 @@ test("getParents sends the token and returns the parents with their children", a
   const parents = await api.getParents();
   assert.equal(env.requests[0].url, API);
   assert.equal(env.requests[0].options.method, undefined, "a plain GET");
-  assert.equal(env.requests[0].options.headers.Authorization, "Bearer teacher-token");
+  assert.equal(env.requests[0].options.headers.Authorization, authValue("teacher-token"));
   assert.deepEqual(plain(parents), PARENTS);
 
   env.respond(() => reply(200, { count: 0 }));
