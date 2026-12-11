@@ -83,24 +83,26 @@ export function AdminNotice({ type = "error", title, message, children }) {
   );
 }
 
-// Yellow box that shows a one-time temporary password (admin users and parents).
-// selectable lets the user long-press the password to copy it.
-export function TemporaryPasswordBox({ password }) {
+// Yellow box that shows a one-time secret: a temporary password (admin users and
+// parents) or, with "label" and "warning", a student activation code.
+// selectable lets the user long-press the value to copy it; "children" adds buttons.
+export function TemporaryPasswordBox({ password, label, warning, children }) {
   const { t } = useLanguage();
   if (!password) return null;
   return (
     <View style={styles.passwordBox}>
       <View style={styles.passwordRow}>
         <Ionicons name="key-outline" size={18} color={COLORS.navy} accessible={false} />
-        <LocalizedText style={styles.passwordLabel}>{t("admin.tempPasswordLabel")}</LocalizedText>
+        <LocalizedText style={styles.passwordLabel}>{label || t("admin.tempPasswordLabel")}</LocalizedText>
       </View>
       <Text style={styles.password} selectable>
         {password}
       </Text>
       <View style={styles.passwordRow}>
         <Ionicons name="warning-outline" size={16} color={WARNING_TEXT} accessible={false} />
-        <LocalizedText style={styles.warning}>{t("admin.tempPasswordWarning")}</LocalizedText>
+        <LocalizedText style={styles.warning}>{warning || t("admin.tempPasswordWarning")}</LocalizedText>
       </View>
+      {children}
     </View>
   );
 }
