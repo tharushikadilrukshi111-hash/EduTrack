@@ -31,7 +31,10 @@ function reply(status, body) {
 
 function environment({ token: startToken = "admin-token", expanded = [] } = {}) {
   const expand = [...EXPANDED, ...expanded];
-  const slots = [], requests = [], alerts = [];
+  const slots = [], requests = [], alerts = [], shares = [];
+  // Share.share and a web clipboard are recorded, so copy buttons can be checked
+  let shareResult = async () => ({ action: "sharedAction" });
+  let navigator;
   let cursor = 0, pending = [], locale = "en", token = startToken;
   let respond = () => reply(200, {});
   const React = {
@@ -69,6 +72,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
   const native = new Proxy({
     StyleSheet: { create: (s) => s, flatten }, Platform: { OS: "android" },
     Alert: { alert: (...args) => alerts.push(args) },
+    Share: { share: (content) => { shares.push(content); return shareResult(content); } },
   }, { get: (object, key) => key in object ? object[key] : key });
   const language = {
     useLanguage: () => ({
@@ -85,6 +89,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     vm.runInNewContext(code, {
       module, exports: module.exports,
       process: { env: { EXPO_PUBLIC_API_URL: API_URL } },
+      navigator,
       fetch: async (url, options) => { requests.push({ url, options }); return respond(url, options); },
       require(name) {
         if (name === "react") return React;
@@ -101,7 +106,11 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     return module.exports;
   }
   return {
-    load, requests, alerts,
+    load, requests, alerts, shares,
+    setPlatform: (os) => { native.Platform.OS = os; },
+    // Call before load(): the web clipboard a screen sees
+    setNavigator: (value) => { navigator = value; },
+    setShareResult: (fn) => { shareResult = fn; },
     setToken: (value) => { token = value; },
     setLocale: (value) => { locale = value; },
     respond: (fn) => { respond = fn; },
