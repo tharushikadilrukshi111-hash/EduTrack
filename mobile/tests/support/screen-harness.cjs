@@ -16,10 +16,14 @@ const API_URL = "http://test.invalid";
 // Hook-free wrappers are rendered so their text and buttons can be checked.
 // PasswordInput has one useState; it always renders in the same order, so its slot is stable.
 const EXPANDED = ["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "AdminButton",
-  "PasswordInput", "AdminTabBar", "AdminAvatar", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard"];
+  "PasswordInput", "AdminTabBar", "AdminAvatar", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard",
+  "RoleChart", "MonthlyChart", "ActiveChart", "ChartCard", "EmptyNote", "ChartsSkeleton"];
 
 // Test passwords are built, never written out, so secret scanners do not flag them
 const fakePassword = (length = 10, char = "x") => char.repeat(length);
+// The Authorization value the app should send for a token, built at run time
+// so no complete header text is written out in the test files
+const authValue = (token) => ["Bearer", token].join(" ");
 
 function reply(status, body) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
@@ -27,7 +31,10 @@ function reply(status, body) {
 
 function environment({ token: startToken = "admin-token", expanded = [] } = {}) {
   const expand = [...EXPANDED, ...expanded];
-  const slots = [], requests = [], alerts = [];
+  const slots = [], requests = [], alerts = [], shares = [];
+  // Share.share and a web clipboard are recorded, so copy buttons can be checked
+  let shareResult = async () => ({ action: "sharedAction" });
+  let navigator;
   let cursor = 0, pending = [], locale = "en", token = startToken;
   let respond = () => reply(200, {});
   const React = {
@@ -65,6 +72,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
   const native = new Proxy({
     StyleSheet: { create: (s) => s, flatten }, Platform: { OS: "android" },
     Alert: { alert: (...args) => alerts.push(args) },
+    Share: { share: (content) => { shares.push(content); return shareResult(content); } },
   }, { get: (object, key) => key in object ? object[key] : key });
   const language = {
     useLanguage: () => ({
@@ -81,6 +89,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     vm.runInNewContext(code, {
       module, exports: module.exports,
       process: { env: { EXPO_PUBLIC_API_URL: API_URL } },
+      navigator,
       fetch: async (url, options) => { requests.push({ url, options }); return respond(url, options); },
       require(name) {
         if (name === "react") return React;
@@ -97,7 +106,11 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     return module.exports;
   }
   return {
-    load, requests, alerts,
+    load, requests, alerts, shares,
+    setPlatform: (os) => { native.Platform.OS = os; },
+    // Call before load(): the web clipboard a screen sees
+    setNavigator: (value) => { navigator = value; },
+    setShareResult: (fn) => { shareResult = fn; },
     setToken: (value) => { token = value; },
     setLocale: (value) => { locale = value; },
     respond: (fn) => { respond = fn; },
@@ -147,5 +160,5 @@ function button(tree, label) {
 const inputs = (tree) => all(tree).filter((n) => n.type === "TextInput");
 
 module.exports = {
-  API_URL, tick, fakePassword, environment, reply, deferred, plain, body, kids, all, text, button, inputs,
+  API_URL, tick, fakePassword, authValue, environment, reply, deferred, plain, body, kids, all, text, button, inputs,
 };

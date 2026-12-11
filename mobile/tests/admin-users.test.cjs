@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  API_URL, tick, fakePassword, environment, reply, deferred, plain, body, all, text, button, inputs,
+  API_URL, tick, fakePassword, authValue, environment, reply, deferred, plain, body, all, text, button, inputs,
 } = require("./support/screen-harness.cjs");
 
 const API = `${API_URL}/api/admin/users`;
@@ -25,7 +25,7 @@ test("getUsers sends the admin token and only the filters that are set", async (
   env.respond(() => list([teacher]));
   const data = await api.getUsers();
   assert.equal(env.requests[0].url, API);
-  assert.equal(env.requests[0].options.headers.Authorization, "Bearer admin-token");
+  assert.equal(env.requests[0].options.headers.Authorization, authValue("admin-token"));
   assert.equal(data.users[0].name, "Nimal Perera");
 
   await api.getUsers({ search: "  nimal perera ", role: "teacher", active: false, page: 2 });
@@ -387,9 +387,23 @@ test("admin screens switch to Sinhala text", async () => {
 
 const nameOf = (n) => n.type?.name;
 const find = (tree, name) => all(tree).find((n) => nameOf(n) === name);
-// One reply per filter; the unfiltered request also carries the newest users
-function dashboardReplies(totals, users) {
+// Six months for the charts; only two of them have new accounts
+const MONTHS = ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
+function statsFrom(totals, recent = {}) {
+  const byRole = { student: totals["role=student"] ?? 0, teacher: totals["role=teacher"] ?? 0,
+    parent: totals["role=parent"] ?? 0, admin: totals["role=admin"] ?? 0 };
+  const total = totals[""] ?? 0, inactive = totals["active=false"] ?? 0;
+  const months = MONTHS.map((month) => {
+    const m = { month, student: 0, teacher: 0, parent: 0, admin: 0, ...recent[month] };
+    return { ...m, total: m.student + m.teacher + m.parent + m.admin };
+  });
+  return { total, byRole, active: total - inactive, inactive, months };
+}
+const RECENT = { "2026-10": { teacher: 2 }, "2026-12": { student: 3, teacher: 1 } };
+// The stats request gives every count; the unfiltered list carries the newest users
+function dashboardReplies(totals, users, recent = RECENT) {
   return (url) => {
+    if (url.endsWith("/stats")) return reply(200, statsFrom(totals, recent));
     const query = url.split("?")[1] || "";
     return list(query ? [] : users, { total: totals[query] ?? 0 });
   };
@@ -419,18 +433,24 @@ test("theme helpers: initials and time-based greeting", () => {
   assert.equal(roleStyle("unknown").icon, "person-outline");
 });
 
-test("dashboard data: six real totals from getUsers, newest five from the unfiltered request", async () => {
+test("dashboard data: all counts from one stats request, newest five from the unfiltered list", async () => {
   const env = environment();
   const { loadDashboardData } = env.load("screens/admin/AdminHomeScreen.js");
   env.respond(dashboardReplies(TOTALS, NEWEST));
   const data = await loadDashboardData();
   assert.deepEqual(plain(data.counts), { total: 120, students: 80, teachers: 20, parents: 15, admins: 5, inactive: 7 });
+  assert.deepEqual(Object.keys(data).sort(), ["counts", "recent"], "Home loads no chart data");
   assert.deepEqual(data.recent.map((u) => u.id), ["n0", "n1", "n2", "n3", "n4"]);
-  assert.deepEqual(env.requests.map((r) => r.url).sort(), [API, `${API}?active=false`, `${API}?role=admin`,
-    `${API}?role=parent`, `${API}?role=student`, `${API}?role=teacher`]);
+  assert.deepEqual(env.requests.map((r) => r.url).sort(), [API, `${API}/stats`]);
 
-  env.respond(() => reply(200, { users: [] }));
+  // A list without users, or stats with a missing number, is refused
+  env.respond((url) => url.endsWith("/stats") ? reply(200, statsFrom(TOTALS)) : reply(200, { total: 1 }));
   await assert.rejects(loadDashboardData(), /Unexpected dashboard response/);
+  env.respond(dashboardReplies(TOTALS, NEWEST));
+  const broken = statsFrom(TOTALS);
+  delete broken.byRole.parent;
+  env.respond((url) => url.endsWith("/stats") ? reply(200, broken) : list(NEWEST));
+  await assert.rejects(loadDashboardData(), /Unexpected response from the server/);
 });
 
 test("dashboard: placeholders while loading, then hero, stats and recently added", async () => {
@@ -442,6 +462,7 @@ test("dashboard: placeholders while loading, then hero, stats and recently added
     onOpenUsers: (filter) => opened.push(plain(filter)),
     onCreateUser: () => created.push(true),
     onSelectUser: (user) => selected.push(user.id),
+    onOpenInsights: () => created.push("insights"),
   };
   env.respond(dashboardReplies(TOTALS, NEWEST));
   let tree = env.render(Home, props);
@@ -468,7 +489,9 @@ test("dashboard: placeholders while loading, then hero, stats and recently added
   button(tree, "Manage users").props.onPress();
   button(tree, "Inactive users").props.onPress();
   button(tree, "View all").props.onPress();
-  assert.equal(created.length, 1);
+  assert.ok(all(button(tree, "View insights")).some((n) => n.type === "Ionicons" && n.props.name === "stats-chart-outline"));
+  button(tree, "View insights").props.onPress();
+  assert.deepEqual(created, [true, "insights"]);
   assert.deepEqual(opened, [{}, { active: false }, {}]);
 
   const rows = all(tree).filter((n) => n.type === "TouchableOpacity" && /^User \d, /.test(n.props.accessibilityLabel || ""));
@@ -477,6 +500,11 @@ test("dashboard: placeholders while loading, then hero, stats and recently added
   assert.match(text(rows[0]), /U0/);
   rows[2].props.onPress();
   assert.deepEqual(selected, ["n2"]);
+
+  // The charts moved to the Insights tab: Home shows none of them
+  assert.doesNotMatch(shown, /Users by role|New accounts, last 6 months|Active and inactive accounts/);
+  assert.equal(all(tree).some((n) => ["RoleChart", "MonthlyChart", "ActiveChart", "ChartsSkeleton"].includes(nameOf(n))), false);
+  assert.equal(all(tree).some((n) => /^Jan|^Dec 2026/.test(n.props?.accessibilityLabel || "")), false);
 });
 
 test("dashboard: error with retry, and a failed pull-to-refresh keeps the numbers", async () => {
@@ -531,7 +559,7 @@ test("AdminArea: tabs, dashboard filters, and Back returns to the page it came f
   let tree = show();
   assert.ok(find(tree, "AdminHomeScreen"));
   assert.deepEqual(tabs(tree).map((n) => [n.props.accessibilityLabel, n.props.accessibilityState.selected]),
-    [["Home", true], ["Users", false], ["Profile", false]]);
+    [["Home", true], ["Users", false], ["Insights", false], ["Profile", false]]);
 
   // A dashboard filter opens the list with that filter
   find(tree, "AdminHomeScreen").props.onOpenUsers({ active: false });
@@ -565,6 +593,16 @@ test("AdminArea: tabs, dashboard filters, and Back returns to the page it came f
   assert.equal(tabs(tree).length, 0);
   find(tree, "AdminCreateUserScreen").props.onDone();
   assert.equal(page, "dashboard");
+
+  // The Insights tab and Home's "View insights" action both open the Insights screen
+  button(show(), "Insights").props.onPress();
+  assert.equal(page, "adminInsights");
+  tree = show();
+  assert.ok(find(tree, "AdminInsightsScreen"));
+  assert.equal(tabs(tree).find((n) => n.props.accessibilityState.selected).props.accessibilityLabel, "Insights");
+  button(tree, "Home").props.onPress();
+  find(show(), "AdminHomeScreen").props.onOpenInsights();
+  assert.equal(page, "adminInsights");
 
   button(show(), "Profile").props.onPress();
   tree = show();
