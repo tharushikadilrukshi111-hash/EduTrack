@@ -91,6 +91,39 @@ export async function removePhoto() {
   return apiRequest("/api/profile/photo", { method: "DELETE" });
 }
 
+// Known server answers to a password change, shown in the user's language
+const PASSWORD_ERRORS = [
+  [(e) => e.status === 401, "profile.errors.sessionExpired"],
+  [(e) => /Enter your current password/i.test(e.message), "profile.password.errors.currentRequired"],
+  [(e) => /current password is incorrect/i.test(e.message), "profile.password.errors.wrongCurrent"],
+  [(e) => /must be different/i.test(e.message), "profile.password.errors.sameAsCurrent"],
+  [(e) => /8 to 72 characters/i.test(e.message), "profile.password.errors.length"],
+  [(e) => e.status >= 500, "profile.errors.server"],
+];
+
+// Change my password (EDU-72). Errors get error.messageKey when the server's answer is known.
+export async function changePassword({ currentPassword, newPassword }) {
+  try {
+    return await apiRequest("/api/profile/password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+  } catch (error) {
+    if (error) error.messageKey = PASSWORD_ERRORS.find(([match]) => match(error))?.[1];
+    throw error;
+  }
+}
+
+// Save my language ("en" or "si") to my account, so it follows me to other devices
+export async function saveLanguage(language) {
+  const data = await apiRequest("/api/users/me/language", {
+    method: "PATCH",
+    body: JSON.stringify({ language }),
+  });
+  if (data?.language !== language) throw new Error("Unexpected response from the server.");
+  return data.language;
+}
+
 // Cached photo files are named profile-photo-<user>-<version>.img in the cache folder
 const PHOTO_PREFIX = "profile-photo-";
 const safePart = (value) => String(value).replace(/[^A-Za-z0-9_-]/g, "_");
@@ -134,6 +167,7 @@ export async function photoSource(userId, version) {
       await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => {});
       return null;
     }
+    await clearPhotoCache(userId, name);
     return { uri: result.uri || fileUri };
   } catch {
     return null;
