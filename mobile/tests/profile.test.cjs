@@ -235,7 +235,8 @@ test("admin profile: header, account details and settings; no children section",
   assert.doesNotMatch(shown, /My children/);
   assert.equal(photoNode(tree), undefined, "initials without a photo");
   assert.match(shown, /SA/);
-  assert.ok(all(tree).some((n) => n.type?.name === "LanguageSettings"));
+  assert.ok(button(tree, "English"));
+  assert.ok(button(tree, "Change password"));
   assert.ok(button(tree, "Log out"));
   assert.ok(button(tree, "Edit profile"));
   assert.deepEqual(s.env.requests.map((r) => r.url), [PROFILE_URL]);
@@ -415,7 +416,8 @@ test("profile: an error shows Retry, while the header, settings and log out stil
   assert.match(text(tree), /admin@example\.test/);
   assert.doesNotMatch(text(tree), /Account details/);
   assert.equal(has(tree, "Edit profile"), false);
-  await button(tree, "Log out").props.onPress();
+  button(tree, "Log out").props.onPress();
+  await button(s.show(), "Yes, log out").props.onPress();
   assert.equal(s.logouts(), 1);
 
   s.env.respond(() => reply(200, { profile: ADMIN }));

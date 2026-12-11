@@ -627,9 +627,16 @@ test("Profile tab: name, email, role, language and logout with a loading state",
     assert.ok(shown.includes(part), part);
   }
   assert.ok(all(tree).some((n) => n.props?.accessibilityLabel === "Loading profile..."));
-  assert.ok(find(tree, "LanguageSettings"));
+  // Settings: English / Sinhala, change password, help and the app version
+  for (const label of ["English", "සිංහල", "Change password", "Help and contact"]) assert.ok(button(tree, label), label);
+  assert.ok(all(tree).some((n) => n.props?.accessibilityLabel === "App version: 1.0.0"));
 
-  const pending = button(tree, "Log out").props.onPress();
+  // Log out asks first
+  button(tree, "Log out").props.onPress();
+  tree = env.render(Profile, props);
+  assert.match(text(tree), /Log out of EduTrack\?/);
+  assert.equal(calls, 0);
+  const pending = button(tree, "Yes, log out").props.onPress();
   tree = env.render(Profile, props);
   assert.match(text(tree), /Logging out/);
   assert.equal(all(tree).some((n) => n.props?.accessibilityLabel === "Log out"), false);

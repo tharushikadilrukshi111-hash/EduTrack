@@ -16,7 +16,7 @@ const API_URL = "http://test.invalid";
 // Hook-free wrappers are rendered so their text and buttons can be checked.
 // PasswordInput has one useState; it always renders in the same order, so its slot is stable.
 const EXPANDED = ["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "AdminButton",
-  "PasswordInput", "AdminTabBar", "AdminAvatar", "AvatarPhoto", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard",
+  "PasswordInput", "AdminTabBar", "AdminAvatar", "AvatarPhoto", "ProfileSettings", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard",
   "RoleChart", "MonthlyChart", "ActiveChart", "ChartCard", "EmptyNote", "ChartsSkeleton"];
 
 // Test passwords are built, never written out, so secret scanners do not flag them
@@ -116,9 +116,13 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     Alert: { alert: (...args) => alerts.push(args) },
     Share: { share: (content) => { shares.push(content); return shareResult(content); } },
   }, { get: (object, key) => key in object ? object[key] : key });
+  // setLanguage switches the fake locale at once, like the real one; languageCalls records it
+  const languageCalls = [];
+  let languageSaved = true;
   const language = {
     useLanguage: () => ({
       language: locale,
+      setLanguage: async (code) => { languageCalls.push(code); locale = code; return languageSaved; },
       t: (key, params) => load("localization/i18n.js").createI18n(locale).t(key, params),
     }),
   };
@@ -142,6 +146,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
         if (name.endsWith("/context/LanguageContext")) return language;
         if (name === "expo-font") return { useFonts: () => [false, null] };
         if (name.endsWith(".ttf")) return name;
+        if (name.endsWith(".json")) return JSON.parse(fs.readFileSync(path.resolve(path.dirname(file), name), "utf8"));
         if (name === "expo-secure-store") return { getItemAsync: async () => token };
         if (name === "expo-image-picker") return picker;
         if (name === "expo-file-system/legacy") return fileSystem;
@@ -156,7 +161,9 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     // Call before load(): the web clipboard a screen sees
     setNavigator: (value) => { navigator = value; },
     setShareResult: (fn) => { shareResult = fn; },
-    pickerCalls, uploads, downloads, deleted, files,
+    pickerCalls, uploads, downloads, deleted, files, languageCalls,
+    // false: the phone could not keep the chosen language (setLanguage answers false)
+    setLanguageSaved: (value) => { languageSaved = value; },
     // e.g. setPicker({ launchImageLibraryAsync: () => ({ canceled: false, assets: [asset] }) })
     setPicker: (setup) => { pickerSetup = setup; },
     setToken: (value) => { token = value; },
