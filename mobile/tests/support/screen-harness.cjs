@@ -16,7 +16,7 @@ const API_URL = "http://test.invalid";
 // Hook-free wrappers are rendered so their text and buttons can be checked.
 // PasswordInput has one useState; it always renders in the same order, so its slot is stable.
 const EXPANDED = ["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "AdminButton",
-  "PasswordInput", "AdminTabBar", "AdminAvatar", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard",
+  "PasswordInput", "AdminTabBar", "AdminAvatar", "AvatarPhoto", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard",
   "RoleChart", "MonthlyChart", "ActiveChart", "ChartCard", "EmptyNote", "ChartsSkeleton"];
 
 // Test passwords are built, never written out, so secret scanners do not flag them
@@ -50,9 +50,25 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
   };
   // expo-file-system/legacy stand-in: uploadAsync is recorded in uploads (and in requests),
   // and answered by the same respond() as fetch, turned into { status, body text }
-  const uploads = [];
+  // downloadAsync is recorded in downloads and answered by respond() too; like the real one
+  // it saves the reply as a file even for an error status. files holds the cache, deleted the removals.
+  const uploads = [], downloads = [], deleted = [], files = new Set();
   const fileSystem = {
+    cacheDirectory: "file:///cache/",
     FileSystemUploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
+    async downloadAsync(url, fileUri, options = {}) {
+      downloads.push({ url, fileUri, options });
+      const answer = await respond(url, { method: "GET", headers: options.headers });
+      files.add(fileUri);
+      return { uri: fileUri, status: answer.status, headers: {} };
+    },
+    async readDirectoryAsync(folder) {
+      return [...files].filter((uri) => uri.startsWith(folder)).map((uri) => uri.slice(folder.length));
+    },
+    async deleteAsync(uri) {
+      deleted.push(uri);
+      files.delete(uri);
+    },
     async uploadAsync(url, fileUri, options) {
       uploads.push({ url, fileUri, options });
       requests.push({ url, options: { method: options.httpMethod, headers: options.headers, fileUri } });
@@ -140,7 +156,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     // Call before load(): the web clipboard a screen sees
     setNavigator: (value) => { navigator = value; },
     setShareResult: (fn) => { shareResult = fn; },
-    pickerCalls, uploads,
+    pickerCalls, uploads, downloads, deleted, files,
     // e.g. setPicker({ launchImageLibraryAsync: () => ({ canceled: false, assets: [asset] }) })
     setPicker: (setup) => { pickerSetup = setup; },
     setToken: (value) => { token = value; },

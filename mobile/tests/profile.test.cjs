@@ -25,6 +25,9 @@ const ASSET = { uri: "file:///cache/photo.jpg", mimeType: "image/jpeg", fileSize
 const labelled = (tree, label) => all(tree).find((n) => n.props?.accessibilityLabel === label);
 const has = (tree, label) => Boolean(labelled(tree, label));
 const photoNode = (tree) => all(tree).find((n) => n.type === "Image");
+// Where a downloaded photo is kept: the cache folder, with the user id and version in the name
+const CACHE = "file:///cache/";
+const localFile = (id, version) => `${CACHE}profile-photo-${id}-${version.replace(/[^A-Za-z0-9_-]/g, "_")}.img`;
 
 // Renders the profile screen with a fake server that answers the profile and photo requests
 function profileScreen({ profile = ADMIN, user = SIGNED_IN, locale = "en", token } = {}) {
@@ -65,42 +68,130 @@ test("profile API: get, update, upload, remove and an Image source with the sign
     await assert.rejects(api.getProfile(), /Unexpected response from the server/);
   }
 
-  // Upload: a form with the photo, and no JSON Content-Type so the boundary is set by fetch
+  // Phones: FileSystem.uploadAsync (multipart PUT, field "photo", sign-in header), no FormData
   env.respond(() => reply(200, { hasPhoto: true, photoUpdatedAt: NEW_VERSION }));
   assert.deepEqual(plain(await api.uploadPhoto(ASSET)), { photoUpdatedAt: NEW_VERSION });
-  const upload = env.requests.at(-1);
+  assert.equal(env.uploads.length, 1);
+  const upload = env.uploads[0];
   assert.equal(upload.url, `${PROFILE_URL}/photo`);
-  assert.equal(upload.options.method, "PUT");
-  assert.equal(upload.options.headers["Content-Type"], undefined);
-  assert.equal(upload.options.headers.Authorization, authValue("admin-token"));
-  assert.deepEqual(plain(upload.options.body.parts), [["photo", { uri: ASSET.uri, name: "photo.jpg", type: "image/jpeg" }]]);
-  await api.uploadPhoto({ ...ASSET, mimeType: "image/png" });
-  assert.deepEqual(plain(env.requests.at(-1).options.body.parts[0][1]), { uri: ASSET.uri, name: "photo.png", type: "image/png" });
-  // On the web the picker gives a File, which is sent as it is
-  const file = { kind: "web-file" };
-  await api.uploadPhoto({ ...ASSET, file });
-  assert.equal(env.requests.at(-1).options.body.parts[0][1], file);
-  assert.equal(env.requests.at(-1).options.body.parts[0][2], "photo.jpg");
+  assert.equal(upload.fileUri, ASSET.uri);
+  assert.deepEqual(plain(upload.options), {
+    httpMethod: "PUT", uploadType: 1, fieldName: "photo", mimeType: "image/jpeg",
+    headers: { Authorization: authValue("admin-token") },
+  });
+  assert.equal(env.requests.at(-1).options.body, undefined, "fetch is not used on phones");
+  await api.uploadPhoto({ ...ASSET, uri: "file:///cache/photo.png", mimeType: "image/png" });
+  assert.equal(env.uploads[1].options.mimeType, "image/png");
+  assert.equal(env.uploads[1].fileUri, "file:///cache/photo.png");
+  await api.uploadPhoto({ ...ASSET, mimeType: undefined });
+  assert.equal(env.uploads[2].options.mimeType, "image/jpeg", "unknown type is sent as JPEG");
+  env.setToken(null);
+  await assert.rejects(api.uploadPhoto(ASSET), /Please sign in again/);
+  assert.equal(env.uploads.length, 3, "no upload without a sign-in");
+  env.setToken("admin-token");
+
+  // Phone replies are read like apiRequest: errors carry status, non-JSON replies still fail cleanly
+  env.respond(() => reply(400, { message: "Photo must be a JPEG or PNG image." }));
+  await assert.rejects(api.uploadPhoto(ASSET), (err) => err.status === 400 && /JPEG or PNG/.test(err.message)
+    && err.messageKey === "profile.errors.photoType" && err.code === undefined);
+  env.respond(() => reply(400, { message: 'Send one photo in the "photo" field.' }));
+  await assert.rejects(api.uploadPhoto(ASSET), (err) => err.messageKey === "profile.errors.photoMissing");
+  env.respond(() => reply(401, { message: "Invalid or expired token" }));
+  await assert.rejects(api.uploadPhoto(ASSET), (err) => err.status === 401 && err.messageKey === "profile.errors.sessionExpired");
+  env.respond(() => reply(403, { message: "Access denied" }));
+  await assert.rejects(api.uploadPhoto(ASSET), (err) => err.messageKey === "profile.errors.accessDenied");
+  env.respond(() => ({ ok: false, status: 502, json: async () => { throw new SyntaxError("not JSON"); } }));
+  await assert.rejects(api.uploadPhoto(ASSET), (err) => err.status === 502 && err.message === "API request failed."
+    && err.messageKey === "profile.errors.server");
+  env.respond(() => reply(200, { hasPhoto: true }));
+  await assert.rejects(api.uploadPhoto(ASSET), (err) => /Unexpected response/.test(err.message) && err.messageKey === undefined);
 
   // Too large: refused before sending, or when the server says 413
-  const count = env.requests.length;
+  const count = env.uploads.length;
   await assert.rejects(api.uploadPhoto({ ...ASSET, fileSize: 2 * 1024 * 1024 + 1 }), (err) => err.code === "tooLarge");
-  assert.equal(env.requests.length, count, "nothing sent");
+  assert.equal(env.uploads.length, count, "nothing sent");
   env.respond(() => reply(413, { message: "Photo is too large. Maximum size is 2 MB." }));
   await assert.rejects(api.uploadPhoto({ ...ASSET, fileSize: undefined }), (err) => err.code === "tooLarge" && err.status === 413);
+
+  // Web: the picker gives a File, sent in a FormData through fetch, with no JSON Content-Type
+  env.setPlatform("web");
+  const sent = env.uploads.length;
+  const file = { kind: "web-file" };
+  env.respond(() => reply(200, { hasPhoto: true, photoUpdatedAt: NEW_VERSION }));
+  assert.deepEqual(plain(await api.uploadPhoto({ ...ASSET, uri: "blob:photo", file })), { photoUpdatedAt: NEW_VERSION });
+  const web = env.requests.at(-1);
+  assert.equal(env.uploads.length, sent, "no uploadAsync on the web");
+  assert.equal(web.url, `${PROFILE_URL}/photo`);
+  assert.equal(web.options.method, "PUT");
+  assert.equal(web.options.headers["Content-Type"], undefined);
+  assert.equal(web.options.headers.Authorization, authValue("admin-token"));
+  assert.equal(web.options.body.parts.length, 1);
+  assert.equal(web.options.body.parts[0][0], "photo");
+  assert.equal(web.options.body.parts[0][1], file);
+  assert.equal(web.options.body.parts[0][2], "photo.jpg");
+  await api.uploadPhoto({ ...ASSET, mimeType: "image/png", file });
+  assert.equal(env.requests.at(-1).options.body.parts[0][2], "photo.png");
+  env.respond(() => reply(413, { message: "Photo is too large. Maximum size is 2 MB." }));
+  await assert.rejects(api.uploadPhoto({ ...ASSET, fileSize: undefined, file }), (err) => err.code === "tooLarge");
   env.respond(() => reply(400, { message: "Photo must be a JPEG or PNG image." }));
-  await assert.rejects(api.uploadPhoto(ASSET), (err) => err.code === undefined && /JPEG or PNG/.test(err.message));
+  await assert.rejects(api.uploadPhoto({ ...ASSET, file }), (err) => err.messageKey === "profile.errors.photoType");
+  env.setPlatform("android");
 
   env.respond(() => reply(200, { removed: true }));
   await api.removePhoto();
   assert.equal(env.requests.at(-1).options.method, "DELETE");
   assert.equal(env.requests.at(-1).url, `${PROFILE_URL}/photo`);
 
-  // The photo address changes with photoUpdatedAt, so a new photo is not served from the cache
-  const source = await api.photoSource("parent-id", NEW_VERSION);
-  assert.equal(source.uri, `${PROFILE_URL}/photo/parent-id?v=${encodeURIComponent(NEW_VERSION)}`);
-  assert.deepEqual(plain(source.headers), { Authorization: authValue("admin-token") });
-  assert.equal((await api.photoSource("parent-id")).uri, `${PROFILE_URL}/photo/parent-id`);
+});
+
+test("photo source: downloaded with the sign-in header into the cache, one file per version", async () => {
+  const env = environment();
+  const api = env.load("api/profile.js");
+  const OLD = PARENT.photoUpdatedAt;
+  env.respond(() => reply(200, {}));
+
+  // Success: the Image gets the local file, with no headers
+  const first = await api.photoSource("parent-id", OLD);
+  assert.deepEqual(plain(first), { uri: localFile("parent-id", OLD) });
+  assert.equal(env.downloads.length, 1);
+  assert.equal(env.downloads[0].url, `${PROFILE_URL}/photo/parent-id?v=${encodeURIComponent(OLD)}`);
+  assert.equal(env.downloads[0].fileUri, localFile("parent-id", OLD));
+  assert.deepEqual(plain(env.downloads[0].options.headers), { Authorization: authValue("admin-token") });
+  assert.deepEqual(plain(env.deleted), []);
+
+  // Another user's photo is kept when this user's changes
+  await api.photoSource("other-id", OLD);
+  // A new version: a new file name, and the old file for this user is deleted
+  const second = await api.photoSource("parent-id", NEW_VERSION);
+  assert.equal(second.uri, localFile("parent-id", NEW_VERSION));
+  assert.notEqual(second.uri, first.uri);
+  assert.deepEqual(plain(env.deleted), [localFile("parent-id", OLD)]);
+  assert.deepEqual(plain([...env.files]).sort(), [localFile("other-id", OLD), localFile("parent-id", NEW_VERSION)].sort());
+
+  // 404 or 401: null (initials), and the saved error reply is deleted; nothing crashes
+  for (const status of [404, 401]) {
+    env.respond(() => reply(status, { message: "No photo." }));
+    assert.equal(await api.photoSource("parent-id", "v-" + status), null);
+    assert.ok(!env.files.has(localFile("parent-id", "v-" + status)), `no file kept after ${status}`);
+  }
+  assert.ok(env.files.has(localFile("parent-id", NEW_VERSION)), "a failed download keeps the last good photo file");
+
+  // Not signed in: null, nothing downloaded
+  const count = env.downloads.length;
+  env.setToken(null);
+  assert.equal(await api.photoSource("parent-id", NEW_VERSION), null);
+  assert.equal(env.downloads.length, count);
+  env.setToken("admin-token");
+
+  // Removing the photo: every cached file for that user goes, other users keep theirs
+  await api.clearPhotoCache("parent-id");
+  assert.deepEqual(plain([...env.files]), [localFile("other-id", OLD)]);
+
+  // Web: initials as before, no download
+  env.setPlatform("web");
+  env.respond(() => reply(200, {}));
+  assert.equal(await api.photoSource("parent-id", NEW_VERSION), null);
+  assert.equal(env.downloads.length, count);
 });
 
 test("helpers: member since (Sri Lanka day) and the edit form rules", () => {
@@ -155,8 +246,8 @@ test("parent profile: the photo with the sign-in header, and My children", async
     user: { id: "parent-id", name: "Kamala Silva", role: "parent", identifier: "kamala@example.test" } });
   const tree = await loaded(s);
   const image = photoNode(tree);
-  assert.equal(image.props.source.uri, `${PROFILE_URL}/photo/parent-id?v=${encodeURIComponent(PARENT.photoUpdatedAt)}`);
-  assert.equal(image.props.source.headers.Authorization, authValue("parent-token"));
+  assert.deepEqual(plain(image.props.source), { uri: localFile("parent-id", PARENT.photoUpdatedAt) });
+  assert.equal(s.env.downloads[0].options.headers.Authorization, authValue("parent-token"));
   assert.equal(image.props.style.find((st) => st?.width).width, 88);
   assert.match(text(tree), /Parent \/ Guardian/);
   assert.ok(has(tree, "Phone: 0771234567"));
@@ -193,7 +284,8 @@ test("photo menu: gallery with square crop and quality 0.6, then the new photo s
 
   waiting.resolve(reply(200, { hasPhoto: true, photoUpdatedAt: NEW_VERSION }));
   await picking; tree = s.show();
-  assert.equal(photoNode(tree).props.source.uri, `${PROFILE_URL}/photo/admin-id?v=${encodeURIComponent(NEW_VERSION)}`);
+  assert.equal(photoNode(tree).props.source.uri, localFile("admin-id", NEW_VERSION));
+  assert.equal(s.env.downloads.at(-1).url, `${PROFILE_URL}/photo/admin-id?v=${encodeURIComponent(NEW_VERSION)}`);
   assert.match(text(tree), /Photo updated\./);
   assert.doesNotMatch(text(tree), /Saving photo/);
 
@@ -241,9 +333,40 @@ test("photo menu: camera, permission denied, cancelled picker and a photo that i
   assert.match(text(tree), /This photo is too large/);
   assert.equal(photoNode(tree), undefined);
 
+  // Known server errors are shown in the user's own words; others show the server message
   s.env.respond(() => reply(400, { message: "Photo must be a JPEG or PNG image." }));
   tree = await choose("Take photo");
-  assert.match(text(tree), /Photo must be a JPEG or PNG image/);
+  assert.match(text(tree), /The photo must be a JPEG or PNG image\./);
+  s.env.respond(() => reply(500, { message: "Server error. Try again later." }));
+  tree = await choose("Take photo");
+  assert.match(text(tree), /The server had a problem\. Please try again later\./);
+  s.env.respond(() => reply(409, { message: "Something odd happened." }));
+  tree = await choose("Take photo");
+  assert.match(text(tree), /Something odd happened\./);
+  // The phone photo went through FileSystem.uploadAsync, not fetch
+  assert.ok(s.env.uploads.length >= 4);
+  assert.ok(s.env.uploads.every((u) => u.options.httpMethod === "PUT" && u.options.fieldName === "photo"));
+});
+
+test("photo errors in Sinhala: known errors translated, unknown ones use the general message", async () => {
+  const s = profileScreen({ locale: "si" });
+  await loaded(s);
+  const choose = async () => {
+    button(s.show(), "ඡායාරූපය වෙනස් කරන්න").props.onPress();
+    await button(s.show(), "ඡායාරූපයක් ගන්න").props.onPress();
+    return text(s.show());
+  };
+  s.env.setPicker({ launchCameraAsync: () => ({ canceled: false, assets: [ASSET] }) });
+  s.env.respond(() => reply(400, { message: "Photo must be a JPEG or PNG image." }));
+  assert.match(await choose(), /ඡායාරූපය JPEG හෝ PNG රූපයක් විය යුතුය\./);
+  s.env.respond(() => reply(401, { message: "Invalid or expired token" }));
+  assert.match(await choose(), /ඔබේ පිවිසුම කල් ඉකුත් වී ඇත/);
+  s.env.respond(() => reply(413, { message: "Photo is too large. Maximum size is 2 MB." }));
+  assert.match(await choose(), /මෙම ඡායාරූපය විශාල වැඩියි/);
+  s.env.respond(() => reply(409, { message: "Something odd happened." }));
+  const shown = await choose();
+  assert.match(shown, /ඡායාරූපය යාවත්කාලීන කිරීමට නොහැකි විය\./);
+  assert.doesNotMatch(shown, /Something odd/);
 });
 
 test("photo menu: Remove photo goes back to the initials", async () => {
@@ -256,6 +379,29 @@ test("photo menu: Remove photo goes back to the initials", async () => {
   assert.equal(s.env.requests.at(-1).options.method, "DELETE");
   assert.equal(photoNode(tree), undefined);
   assert.match(text(tree), /Photo removed\./);
+  assert.match(text(tree), /KS/);
+  assert.deepEqual(plain(s.env.deleted), [localFile("parent-id", PARENT.photoUpdatedAt)], "the cached file is deleted");
+  assert.equal(s.env.files.size, 0);
+});
+
+test("photo that cannot be shown: a failed download or a broken image shows the initials", async () => {
+  const user = { id: "parent-id", name: "Kamala Silva", role: "parent" };
+  const s = profileScreen({ profile: PARENT, user });
+  s.env.respond((url) => (url.includes("/photo/") ? reply(404, { message: "No photo." }) : reply(200, { profile: PARENT })));
+  let tree = await loaded(s);
+  assert.equal(s.env.downloads.length, 1);
+  assert.equal(photoNode(tree), undefined, "404: initials");
+  assert.match(text(tree), /KS/);
+  assert.match(text(tree), /Kamala Silva/, "the screen still works");
+
+  // The download worked but the file cannot be drawn: Image onError falls back to the initials
+  const broken = profileScreen({ profile: PARENT, user });
+  tree = await loaded(broken);
+  const image = photoNode(tree);
+  assert.ok(image);
+  image.props.onError({ nativeEvent: { error: "decode failed" } });
+  tree = broken.show();
+  assert.equal(photoNode(tree), undefined);
   assert.match(text(tree), /KS/);
 });
 
