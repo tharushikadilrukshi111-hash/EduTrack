@@ -48,6 +48,19 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     launchCameraAsync: pickerStep("launchCameraAsync", { canceled: true, assets: null }),
     launchImageLibraryAsync: pickerStep("launchImageLibraryAsync", { canceled: true, assets: null }),
   };
+  // expo-file-system/legacy stand-in: uploadAsync is recorded in uploads (and in requests),
+  // and answered by the same respond() as fetch, turned into { status, body text }
+  const uploads = [];
+  const fileSystem = {
+    FileSystemUploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
+    async uploadAsync(url, fileUri, options) {
+      uploads.push({ url, fileUri, options });
+      requests.push({ url, options: { method: options.httpMethod, headers: options.headers, fileUri } });
+      const answer = await respond(url, { method: options.httpMethod });
+      const bodyText = await answer.json().then((data) => JSON.stringify(data), () => "<html>Server error</html>");
+      return { status: answer.status, headers: {}, body: bodyText };
+    },
+  };
   let cursor = 0, pending = [], locale = "en", token = startToken;
   let respond = () => reply(200, {});
   const React = {
@@ -115,6 +128,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
         if (name.endsWith(".ttf")) return name;
         if (name === "expo-secure-store") return { getItemAsync: async () => token };
         if (name === "expo-image-picker") return picker;
+        if (name === "expo-file-system/legacy") return fileSystem;
         return name.startsWith(".") ? load(path.resolve(path.dirname(file), `${name}.js`)) : require(resolve(name));
       },
     }, { filename: file });
@@ -126,7 +140,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     // Call before load(): the web clipboard a screen sees
     setNavigator: (value) => { navigator = value; },
     setShareResult: (fn) => { shareResult = fn; },
-    pickerCalls,
+    pickerCalls, uploads,
     // e.g. setPicker({ launchImageLibraryAsync: () => ({ canceled: false, assets: [asset] }) })
     setPicker: (setup) => { pickerSetup = setup; },
     setToken: (value) => { token = value; },

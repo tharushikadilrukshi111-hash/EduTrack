@@ -36,18 +36,24 @@ export async function apiRequest(path, options = {}) {
   // Some server errors are not JSON, so fall back to an empty object
   const data = await response.json().catch(() => ({}));
 
-  const fail = (message) => Object.assign(new Error(message), { status: response.status });
+  return checkReply(response.status, data);
+}
 
-  if (response.status === 401) {
+// Turns a reply into its data, or throws a readable error with error.status.
+// Also used by uploads that do not go through fetch (FileSystem.uploadAsync).
+export function checkReply(status, data) {
+  const fail = (message) => Object.assign(new Error(message), { status });
+
+  if (status === 401) {
     throw fail("Session expired. Please sign in again.");
   }
 
-  if (response.status === 403) {
+  if (status === 403) {
     throw fail("Access denied.");
   }
 
-  if (!response.ok) {
-    throw fail(data.message || "API request failed.");
+  if (status < 200 || status >= 300) {
+    throw fail(data?.message || "API request failed.");
   }
 
   return data;
