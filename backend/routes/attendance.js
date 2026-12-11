@@ -6,14 +6,14 @@ const { ATTENDANCE_STATUSES } = require('../models/Attendance');
 const Class = require('../models/Class');
 const Student = require('../models/Student');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { sriLankaDay, isCalendarDay, isFutureDay, daysInRange } = require('../utils/attendanceDates');
+const { sriLankaDay, isCalendarDay, isFutureDay } = require('../utils/attendanceDates');
+const { countStatuses, readRange, studentReport } = require('../utils/attendanceReport');
 const { identifyStudent } = require('../utils/qrIdentify');
 
 const router = express.Router();
 
 router.use(requireAuth);
 
-const MAX_HISTORY_DAYS = 92;
 const MAX_RECORDS = 500;
 const MAX_NOTE = 200;
 
@@ -69,13 +69,6 @@ const isEnrolled = (cls, studentId) => cls.studentIds.some(id => String(id) === 
 
 function formatClass(cls) {
   return { id: cls.id, name: cls.name, subject: cls.subject };
-}
-
-// Counts of each status, e.g. { present: 3, absent: 1, late: 0, excused: 0 }
-function countStatuses(records) {
-  const counts = Object.fromEntries(ATTENDANCE_STATUSES.map(status => [status, 0]));
-  for (const record of records) counts[record.status] += 1;
-  return counts;
 }
 
 // id -> { registrationNumber, name } for the given student ids
@@ -265,25 +258,39 @@ router.post('/classes/:classId/qr', requireRole('teacher'), async (req, res) => 
   }
 });
 
+// GET /api/attendance/me?from=&to=&classId= - a student's own attendance
+// (default the last 30 days, at most 92), with a summary and a summary per class
+router.get('/me', requireRole('student'), async (req, res) => {
+  try {
+    const student = await Student.findOne({ userId: req.user.sub }).select('registrationNumber');
+
+    if (!student) {
+      return res.status(404).json({ message: 'Student profile not found.' });
+    }
+
+    const report = await studentReport(student._id, req.query);
+    if (report.error) return res.status(400).json({ message: report.error });
+
+    res.json({
+      student: { id: student.id, registrationNumber: student.registrationNumber },
+      ...report
+    });
+  } catch (error) {
+    console.error('Own attendance error:', error.message);
+    res.status(500).json({ message: 'Server error. Try again later.' });
+  }
+});
+
 // GET /api/attendance/classes/:classId/history?from=YYYY-MM-DD&to=YYYY-MM-DD (at most 92 days)
 router.get('/classes/:classId/history', requireRole('teacher', 'admin'), async (req, res) => {
   try {
     const cls = await loadClass(req, res);
     if (!cls) return;
 
-    const from = readDay(req.query.from, { allowFuture: true });
-    const to = readDay(req.query.to, { allowFuture: true });
-    if (from.error || to.error) {
-      return res.status(400).json({ message: 'Provide from and to as real days in YYYY-MM-DD format.' });
-    }
-    if (from.day > to.day) {
-      return res.status(400).json({ message: 'The from date must not be after the to date.' });
-    }
-    if (daysInRange(from.day, to.day) > MAX_HISTORY_DAYS) {
-      return res.status(400).json({ message: `Choose a range of at most ${MAX_HISTORY_DAYS} days.` });
-    }
+    const range = readRange(req.query);
+    if (range.error) return res.status(400).json({ message: range.error });
 
-    const records = await Attendance.find({ classId: cls._id, date: { $gte: from.day, $lte: to.day } })
+    const records = await Attendance.find({ classId: cls._id, date: { $gte: range.from, $lte: range.to } })
       .select('studentId date status method note updatedAt')
       .sort({ date: 1 });
 
@@ -304,8 +311,8 @@ router.get('/classes/:classId/history', requireRole('teacher', 'admin'), async (
 
     res.json({
       class: formatClass(cls),
-      from: from.day,
-      to: to.day,
+      from: range.from,
+      to: range.to,
       count: rows.length,
       summary: countStatuses(records),
       records: rows
