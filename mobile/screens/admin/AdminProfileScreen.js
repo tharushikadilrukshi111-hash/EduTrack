@@ -4,7 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLanguage } from "../../context/LanguageContext";
 import { LocalizedText } from "../../components/LocalizedTypography";
 import LanguageSettings from "../../components/LanguageSettings";
-import { getProfile, photoSource, removePhoto, uploadPhoto } from "../../api/profile";
+import { clearPhotoCache, getProfile, photoSource, removePhoto, uploadPhoto } from "../../api/profile";
 import AdminAvatar from "./AdminAvatar";
 import AdminButton from "./AdminButton";
 import { AdminNotice, RoleBadge } from "./AdminParts";
@@ -29,7 +29,7 @@ export function memberSince(iso, t) {
 // "user" is the signed-in user from App.js; it fills the header until the profile loads,
 // and keeps Settings and Log out usable even if loading fails.
 export default function AdminProfileScreen({ user, onLogout }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [profile, setProfile] = useState(null);
   const [photo, setPhoto] = useState(null); // Image source, or null for initials
   const [loading, setLoading] = useState(true);
@@ -44,7 +44,13 @@ export default function AdminProfileScreen({ user, onLogout }) {
 
   async function showProfile(next) {
     setProfile(next);
-    setPhoto(next.hasPhoto ? await photoSource(next.id, next.photoUpdatedAt) : null);
+    if (next.hasPhoto) {
+      // null when the photo cannot be downloaded, so the initials show
+      setPhoto(await photoSource(next.id, next.photoUpdatedAt));
+    } else {
+      setPhoto(null);
+      await clearPhotoCache(next.id);
+    }
   }
 
   async function load(isRefresh = false) {
@@ -113,10 +119,17 @@ export default function AdminProfileScreen({ user, onLogout }) {
     } catch (err) {
       setNotice(err?.code === "tooLarge"
         ? { type: "error", key: "profile.photoTooLarge" }
-        : { type: "error", message: err?.message || t("profile.photoFailed") });
+        : { type: "error", message: photoError(err) });
     } finally {
       setPhotoBusy(false);
     }
+  }
+
+  // A known server error in the user's language; otherwise the server's own
+  // (English) message in English, or the general message in Sinhala
+  function photoError(err) {
+    if (err?.messageKey) return t(err.messageKey);
+    return (language === "en" && err?.message) || t("profile.photoFailed");
   }
 
   async function deletePhoto() {
@@ -128,7 +141,7 @@ export default function AdminProfileScreen({ user, onLogout }) {
       await showProfile({ ...profile, hasPhoto: false, photoUpdatedAt: null });
       setNotice({ type: "success", key: "profile.photoRemoved" });
     } catch (err) {
-      setNotice({ type: "error", message: err?.message || t("profile.photoFailed") });
+      setNotice({ type: "error", message: photoError(err) });
     } finally {
       setPhotoBusy(false);
     }

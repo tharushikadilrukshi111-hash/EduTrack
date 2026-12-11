@@ -223,6 +223,13 @@ export default {
     photoRemoved: "Photo removed.",
     photoFailed: "Could not update the photo.",
     photoTooLarge: "This photo is too large (over 2 MB). Please choose a smaller photo or take a new one.",
+    errors: {
+      sessionExpired: "Your session has expired. Please sign in again.",
+      accessDenied: "You do not have permission to change this photo.",
+      photoType: "The photo must be a JPEG or PNG image.",
+      photoMissing: "No photo was received. Please try again.",
+      server: "The server had a problem. Please try again later.",
+    },
     cameraDenied: "Camera access is turned off. To take a photo, allow camera access for EduTrack in your phone settings.",
     galleryDenied: "Photo access is turned off. To choose a photo, allow photo access for EduTrack in your phone settings.",
     accountDetails: "Account details",
