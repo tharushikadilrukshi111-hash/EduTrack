@@ -189,6 +189,7 @@ app.use('/api/qr', qrRoutes);
 
 // Class management and enrolment
 app.use('/api/classes', classRoutes);
+app.use('/api/attendance', require('./routes/attendance'));
 
 // Learning materials upload and download
 app.use('/api/materials', materialRoutes);
