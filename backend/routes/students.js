@@ -11,8 +11,8 @@ const { codeDigest } = require('./studentActivation');
 
 const router = express.Router();
 
-// All student management routes are teacher-only
-router.use(requireAuth, requireRole('teacher'));
+// Student management is for teachers and admins (admin: any student)
+router.use(requireAuth, requireRole('teacher', 'admin'));
 
 async function nextRegistrationNumber() {
   const year = new Date().getFullYear();
@@ -57,7 +57,7 @@ function validateStudentInput({ name, email, dateOfBirth, phone, password }) {
   return null;
 }
 
-function formatStudent(student, user, teacherId) {
+function formatStudent(student, user, viewer) {
   const activation = user?.studentActivation;
   return {
     id: student.id,
@@ -69,7 +69,7 @@ function formatStudent(student, user, teacherId) {
     phone: student.phone,
     activationStatus: activation?.status ?? (user ? 'activated' : undefined),
     canApprove: Boolean(activation && ['pending', 'approved'].includes(activation.status) &&
-      String(activation.teacherId) === teacherId)
+      (viewer.role === 'admin' || String(activation.teacherId) === viewer.sub))
   };
 }
 
@@ -115,7 +115,7 @@ router.post('/', async (req, res) => {
 
     res.status(201).json({
       message: 'Student registered successfully.',
-      student: formatStudent(student, createdUser, req.user.sub)
+      student: formatStudent(student, createdUser, req.user)
     });
   } catch (error) {
     // Roll back the login account if the student profile failed
@@ -156,7 +156,7 @@ router.get('/', async (req, res) => {
     res.json({
       count: students.length,
       students: students.map(s => ({
-        ...formatStudent(s, s.userId, req.user.sub),
+        ...formatStudent(s, s.userId, req.user),
         name: s.userId?.name ?? null,
         email: s.userId?.email ?? null
       }))
@@ -170,7 +170,7 @@ router.get('/', async (req, res) => {
 router.post('/:id/approval', async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ code: 'invalidDetails' });
   try {
-    if (!mongoose.isValidObjectId(req.user.sub) || !await User.exists({ _id: req.user.sub, role: 'teacher' })) {
+    if (!mongoose.isValidObjectId(req.user.sub) || !await User.exists({ _id: req.user.sub, role: req.user.role })) {
       return res.status(403).json({ code: 'unavailable' });
     }
     const student = await Student.findById(req.params.id).select('userId');
@@ -180,7 +180,7 @@ router.post('/:id/approval', async (req, res) => {
     const result = await User.updateOne({
       _id: student.userId,
       role: 'student',
-      'studentActivation.teacherId': req.user.sub,
+      ...(req.user.role === 'admin' ? {} : { 'studentActivation.teacherId': req.user.sub }),
       'studentActivation.status': { $in: ['pending', 'approved'] }
     }, {
       $set: {
@@ -211,7 +211,7 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ message: 'Student not found.' });
     }
 
-    res.json({ student: formatStudent(student, student.userId, req.user.sub) });
+    res.json({ student: formatStudent(student, student.userId, req.user) });
   } catch (error) {
     console.error('Get student error:', error.message);
     res.status(500).json({ message: 'Server error. Try again later.' });
