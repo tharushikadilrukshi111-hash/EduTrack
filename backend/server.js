@@ -196,6 +196,7 @@ app.use('/api/materials', materialRoutes);
 
 // Parent accounts (teacher/admin) and parent read-only APIs
 app.use('/api/parents', parentManageRoutes);
+app.use('/api/parent', require('./routes/parentAttendance'));
 app.use('/api/parent', parentRoutes);
 
 // Admin user account management (admin only)
