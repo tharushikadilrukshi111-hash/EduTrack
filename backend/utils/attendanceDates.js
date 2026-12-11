@@ -21,4 +21,9 @@ function isFutureDay(value, now = new Date()) {
   return value > sriLankaDay(now);
 }
 
-module.exports = { SRI_LANKA_OFFSET_MINUTES, sriLankaDay, isCalendarDay, isFutureDay };
+// How many days from "from" to "to", counting both (the same day is 1)
+function daysInRange(from, to) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1;
+}
+
+module.exports = { SRI_LANKA_OFFSET_MINUTES, sriLankaDay, isCalendarDay, isFutureDay, daysInRange };
