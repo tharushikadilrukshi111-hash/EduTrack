@@ -6,12 +6,13 @@ import AdminUserListScreen from "./AdminUserListScreen";
 import AdminCreateUserScreen from "./AdminCreateUserScreen";
 import AdminEditUserScreen from "./AdminEditUserScreen";
 import AdminProfileScreen from "./AdminProfileScreen";
+import AdminInsightsScreen from "./AdminInsightsScreen";
 import ParentArea, { ADMIN_PARENT_PAGES } from "../parents/ParentArea";
 import AdminTabBar, { ADMIN_TABS } from "./AdminTabBar";
 import { COLORS } from "./adminTheme";
 
 // Every App.js page value that belongs to the admin area
-export const ADMIN_PAGES = ["dashboard", "adminUsers", "adminProfile", "adminCreateUser", "adminEditUser",
+export const ADMIN_PAGES = ["dashboard", "adminUsers", "adminInsights", "adminProfile", "adminCreateUser", "adminEditUser",
   ...Object.values(ADMIN_PARENT_PAGES)];
 
 // Chooses the admin screen for App.js's "page" and remembers small bits of
@@ -60,6 +61,8 @@ export default function AdminArea({ page, user, onNavigate, onLogout }) {
     content = (
       <ParentArea page={page} pages={ADMIN_PARENT_PAGES} onNavigate={onNavigate} onExit={() => onNavigate("dashboard")} />
     );
+  } else if (page === "adminInsights") {
+    content = <AdminInsightsScreen />;
   } else if (page === "adminProfile") {
     content = <AdminProfileScreen user={user} onLogout={onLogout} />;
   } else if (page === "adminCreateUser") {
@@ -81,6 +84,7 @@ export default function AdminArea({ page, user, onNavigate, onLogout }) {
         onCreateUser={openCreate}
         onSelectUser={openEdit}
         onOpenParents={() => onNavigate(ADMIN_PARENT_PAGES.list)}
+        onOpenInsights={() => onNavigate("adminInsights")}
       />
     );
   }

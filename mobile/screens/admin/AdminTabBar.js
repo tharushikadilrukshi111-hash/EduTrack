@@ -5,10 +5,11 @@ import { useLanguage } from "../../context/LanguageContext";
 import { LocalizedText } from "../../components/LocalizedTypography";
 import { COLORS } from "./adminTheme";
 
-// The three admin tabs; "page" is the App.js page each tab opens
+// The four admin tabs; "page" is the App.js page each tab opens
 export const ADMIN_TABS = [
   { page: "dashboard", label: "admin.tabHome", icon: "home" },
   { page: "adminUsers", label: "admin.tabUsers", icon: "people" },
+  { page: "adminInsights", label: "admin.tabInsights", icon: "stats-chart" },
   { page: "adminProfile", label: "admin.tabProfile", icon: "person-circle" },
 ];
 
