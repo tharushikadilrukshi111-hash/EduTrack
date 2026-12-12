@@ -3,28 +3,47 @@ import * as SecureStore from "expo-secure-store";
 import { createI18n, DEFAULT_LANGUAGE, isSupportedLanguage } from "../localization/i18n";
 
 export const LANGUAGE_STORAGE_KEY = "edutrack_language";
+export const LANGUAGE_ONBOARDING_KEY = "edutrack_language_onboarding";
 const LanguageContext = createContext(null);
 
 export function LanguageProvider({ children }) {
   const [language, updateLanguage] = useState(DEFAULT_LANGUAGE);
+  const [onboardingStatus, setOnboardingStatus] = useState("loading");
+  const [savedLanguage, setSavedLanguage] = useState(null);
   const selectionVersion = useRef(0);
   const writeQueue = useRef(Promise.resolve());
+  const restoreVersion = useRef(0);
+  const completing = useRef(false);
+
+  const readPreferences = useCallback(() => {
+    const request = ++restoreVersion.current;
+    const selection = selectionVersion.current;
+    return Promise.resolve()
+      .then(() => Promise.all([
+        SecureStore.getItemAsync(LANGUAGE_STORAGE_KEY),
+        SecureStore.getItemAsync(LANGUAGE_ONBOARDING_KEY),
+      ]))
+      .then(([saved, completed]) => {
+        if (request !== restoreVersion.current) return;
+        if (selection === selectionVersion.current && isSupportedLanguage(saved)) {
+          updateLanguage(saved);
+          setSavedLanguage(saved);
+        }
+        setOnboardingStatus(completed === "true" ? "complete" : "required");
+      }, () => {
+        if (request === restoreVersion.current) setOnboardingStatus("error");
+      });
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    async function restoreLanguage() {
-      try {
-        const saved = await SecureStore.getItemAsync(LANGUAGE_STORAGE_KEY);
-        if (active && selectionVersion.current === 0 && isSupportedLanguage(saved)) {
-          updateLanguage(saved);
-        }
-      } catch {
-        // An unavailable preference store must not block the app or authentication.
-      }
-    }
-    restoreLanguage();
-    return () => { active = false; };
-  }, []);
+    readPreferences();
+    return () => { restoreVersion.current += 1; };
+  }, [readPreferences]);
+
+  const restorePreferences = useCallback(() => {
+    setOnboardingStatus("loading");
+    return readPreferences();
+  }, [readPreferences]);
 
   // Returns Promise<boolean>: false for unsupported codes or failed persistence.
   // A supported selection updates the UI immediately, even when saving fails.
@@ -45,11 +64,28 @@ export function LanguageProvider({ children }) {
     return write;
   }, []);
 
+  const completeOnboarding = useCallback(async (choice) => {
+    if (onboardingStatus !== "required" || completing.current || !isSupportedLanguage(choice)) return false;
+    completing.current = true;
+    try {
+      if (!(await setLanguage(choice))) return false;
+      await SecureStore.setItemAsync(LANGUAGE_ONBOARDING_KEY, "true");
+      setOnboardingStatus("complete");
+      return true;
+    } catch {
+      return false;
+    } finally {
+      completing.current = false;
+    }
+  }, [onboardingStatus, setLanguage]);
+
   const translator = useMemo(() => createI18n(language), [language]);
   const t = useCallback((key, params = {}) => (
     translator.t(key, { ...params, locale: language })
   ), [translator, language]);
-  const value = useMemo(() => ({ language, setLanguage, t }), [language, setLanguage, t]);
+  const value = useMemo(() => ({
+    language, setLanguage, t, onboardingStatus, savedLanguage, restorePreferences, completeOnboarding,
+  }), [language, setLanguage, t, onboardingStatus, savedLanguage, restorePreferences, completeOnboarding]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }

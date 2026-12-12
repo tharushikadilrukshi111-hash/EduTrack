@@ -24,6 +24,17 @@ async function main() {
     }
   ];
 
+  // The admin account is optional, so teammates without these values can still seed
+  if (process.env.SEED_ADMIN_EMAIL || process.env.SEED_ADMIN_PASSWORD) {
+    accounts.push({
+      name: 'Demo Admin',
+      role: 'admin',
+      identifier: process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase(),
+      email: process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase(),
+      password: process.env.SEED_ADMIN_PASSWORD
+    });
+  }
+
   if (
     !process.env.MONGODB_URI ||
     accounts.some(
@@ -50,7 +61,8 @@ async function main() {
           role: account.role,
           identifier: account.identifier,
           email: account.email,
-          passwordHash
+          passwordHash,
+          isActive: true
         }
       },
 

@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { LanguageProvider, useLanguage } from "./context/LanguageContext";
-import LanguageSwitcher from "./components/LanguageSwitcher";
+import LanguageOnboarding from "./components/LanguageOnboarding";
+import LanguageSettings from "./components/LanguageSettings";
+import PasswordInput from "./components/PasswordInput";
+import StudentActivationScreen from "./components/StudentActivationScreen";
+import RoleCards from "./components/RoleCards";
 import { SinhalaFontProvider } from "./components/SinhalaTypography";
 import {
   LocalizedText,
@@ -40,6 +44,9 @@ import ClassListScreen from "./screens/teacher/ClassListScreen";
 import AddClassScreen from "./screens/teacher/AddClassScreen";
 import MaterialManagementScreen from "./screens/teacher/MaterialManagementScreen";
 import UploadMaterialScreen from "./screens/teacher/UploadMaterialScreen";
+import AdminArea, { ADMIN_PAGES } from "./screens/admin/AdminArea";
+import ParentAppArea, { PARENT_APP_PAGES } from "./screens/parentApp/ParentAppArea";
+import ParentArea, { TEACHER_PARENT_PAGES } from "./screens/parents/ParentArea";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const BLUE = "#173B64";
@@ -101,13 +108,12 @@ export default function App() {
 }
 
 function AppContent() {
-  const { t } = useLanguage();
+  const { t, onboardingStatus } = useLanguage();
   const [page, setPage] = useState("checkingSession");
   const [materialClass, setMaterialClass] = useState(null);
   const [role, setRole] = useState("student");
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [visible, setVisible] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [user, setUser] = useState(null);
@@ -124,6 +130,7 @@ function AppContent() {
   const [sessionError, setSessionError] = useState("");
   const sessionCheck = useRef(0);
   const qrRequest = useRef(null);
+  const qrReturnPage = useRef("dashboard");
   const [qrResult, setQrResult] = useState(null);
   const [qrAttempt, setQrAttempt] = useState(0);
   const studentId =
@@ -233,8 +240,15 @@ function AppContent() {
   }, [user?.id, user?.role]);
 
   useEffect(() => {
+    if (page === "studentActivation") {
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        setPage("login");
+        return true;
+      });
+      return () => subscription.remove();
+    }
     if (
-      !["myClasses", "studentQRCard", "learningMaterials"].includes(page) ||
+      !["myClasses", "studentQRCard", "learningMaterials", "studentProgress", "studentProfile"].includes(page) ||
       role !== "student" ||
       user?.role !== "student"
     )
@@ -295,7 +309,7 @@ function AppContent() {
       if (!isCurrent()) return;
       if (
         !data.user ||
-        !["student", "teacher"].includes(data.user.role) ||
+        !["student", "teacher", "admin", "parent"].includes(data.user.role) ||
         typeof data.user.id !== "string" ||
         !data.user.id ||
         typeof data.user.name !== "string" ||
@@ -327,7 +341,6 @@ function AppContent() {
     setIdentifier("");
     setPassword("");
     setError("");
-    setVisible(false);
     setPage("login");
   }
 
@@ -349,10 +362,6 @@ function AppContent() {
 
     if (password.length < 8) {
       return setError({ key: "auth.shortPassword" });
-    }
-
-    if (role === "parent" || role === "admin") {
-      return setError({ key: "auth.roleUnavailable" });
     }
 
     if (!API_URL) {
@@ -508,11 +517,18 @@ function AppContent() {
     setSelectedClass(null);
     setClassList(null);
     setMaterialList(null);
-    setPage(page === "learningMaterials" ? "myClasses" : "dashboard");
+    if (page === "studentQRCard") {
+      setPage(qrReturnPage.current);
+    } else {
+      setPage(page === "learningMaterials" ? "myClasses" : "dashboard");
+    }
   }
 
   function openStudentPage(nextPage) {
-    if (role !== "student" || user?.role !== "student") return;
+    if (role !== "student" || user?.role !== "student" || page === nextPage) return;
+    if (nextPage === "studentQRCard") {
+      qrReturnPage.current = page === "studentProfile" ? page : "dashboard";
+    }
     setSelectedClass(null);
     setClassList(null);
     setPage(nextPage);
@@ -622,6 +638,8 @@ function AppContent() {
   const visiblePdfState = pdfState?.scope.materials === listedMaterials && isCurrentPdfScope(pdfState?.scope)
     ? pdfState : null;
 
+  if (onboardingStatus !== "complete") return <LanguageOnboarding />;
+
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
@@ -639,35 +657,29 @@ role === "teacher" &&
   "addClass",
   "materialManagement",
   "uploadMaterial",
+  ...Object.values(TEACHER_PARENT_PAGES),
 ].includes(page) ? (
   <View style={styles.materialsScreen}>
 
-{page === "studentList" && (
-  <StudentListScreen
-    onBack={() => setPage("dashboard")}
-    onAddStudent={() => setPage("addStudent")}
-  />
-)}
+    {page === "studentList" && (
+      <StudentListScreen
+        onBack={() => setPage("dashboard")}
+        onAddStudent={() => setPage("addStudent")}
+      />
+    )}
 
-{page === "addStudent" && (
-  <AddStudentScreen
-    onBack={() => setPage("studentList")}
-  />
-)}
+    {page === "addStudent" && (
+      <AddStudentScreen
+        onBack={() => setPage("studentList")}
+      />
+    )}
 
-{page === "classList" && (
-  <ClassListScreen
-    onBack={() => setPage("dashboard")}
-    onAddClass={() => setPage("addClass")}
-  />
-)}
-
-{page === "addClass" && (
-  <AddClassScreen
-    onBack={() => setPage("classList")}
-  />
-)}
-   
+    {page === "classList" && (
+      <ClassListScreen
+        onBack={() => setPage("dashboard")}
+        onAddClass={() => setPage("addClass")}
+      />
+    )}
 
     {page === "addClass" && (
       <AddClassScreen
@@ -691,10 +703,37 @@ role === "teacher" &&
   />
 )}
 
+{Object.values(TEACHER_PARENT_PAGES).includes(page) && (
+  <ParentArea page={page} pages={TEACHER_PARENT_PAGES} onNavigate={setPage} onExit={() => setPage("dashboard")} />
+)}
+
 
 
   </View>
-) : showLearningMaterials ? (
+) : user?.role === "admin" && role === "admin" && ADMIN_PAGES.includes(page) ? (
+          <AdminArea page={page} user={user} onNavigate={setPage} onLogout={logOut} onUserUpdated={(changes) => setUser((current) => ({ ...current, ...changes }))} />
+        ) : user?.role === "parent" && role === "parent" && PARENT_APP_PAGES.includes(page) ? (
+          <ParentAppArea page={page} user={user} onNavigate={setPage} onLogout={logOut} onUserUpdated={(changes) => setUser((current) => ({ ...current, ...changes }))} />
+        ) : studentId && ["dashboard", "myClasses", "studentProgress", "studentProfile"].includes(page) ? (
+          <StudentDashboard
+            student={user}
+            page={page}
+            onNavigate={openStudentPage}
+            onBack={goBackFromStudentPage}
+            onLogout={logOut}
+            onMyClasses={() => openStudentPage("myClasses")}
+            onMyQRCard={() => openStudentPage("studentQRCard")}
+            onLearningMaterials={() => openStudentPage("learningMaterials")}
+          >
+            {page === "myClasses" && (
+              <MyClassesScreen
+                {...(classResult || { status: "loading" })}
+                onRetry={() => setClassAttempt(classAttempt + 1)}
+                onSelectClass={selectStudentClass}
+              />
+            )}
+          </StudentDashboard>
+        ) : showLearningMaterials ? (
           <View style={styles.materialsScreen}>
               <LearningMaterialsScreen
                 key={selectedClass?.id || "unselected"}
@@ -726,7 +765,7 @@ role === "teacher" &&
 
             {page === "sessionError" && (
               <View>
-                <LanguageSwitcher />
+                <LanguageSettings />
                 <LocalizedText style={styles.errorText}>
                   {sessionError ? t(sessionError) : ""}
                 </LocalizedText>
@@ -746,7 +785,7 @@ role === "teacher" &&
 
             {page === "welcome" && (
               <View>
-                <LanguageSwitcher />
+                <LanguageSettings />
                 <LocalizedText style={styles.tag}>
                   {t("welcome.tagline")}
                 </LocalizedText>
@@ -781,6 +820,7 @@ role === "teacher" &&
 
             {page === "roles" && (
               <View>
+                <LanguageSettings />
                 <LocalizedText
                   style={styles.back}
                   onPress={() => setPage("welcome")}
@@ -795,68 +835,13 @@ role === "teacher" &&
                   {t("roles.description")}
                 </LocalizedText>
 
-                <View style={styles.studentCard}>
-                  <LocalizedText style={styles.whiteSmall}>
-                    {t("roles.forLearners")}
-                  </LocalizedText>
-
-                  <LocalizedText style={styles.studentTitle}>
-                    {t("roles.progress")}
-                  </LocalizedText>
-
-                  <LocalizedText style={styles.whiteSmall}>
-                    {t("roles.studentDescription")}
-                  </LocalizedText>
-
-                  <Button
-                    title={t("roles.chooseStudent")}
-                    light
-                    onPress={() => chooseRole("student")}
-                  />
-                </View>
-
-                <TouchableOpacity
-                  style={styles.roleCard}
-                  onPress={() => chooseRole("teacher")}
-                >
-                  <LocalizedText style={styles.cardTitle}>
-                    {t("roles.teacher")}
-                  </LocalizedText>
-                  <LocalizedText style={styles.muted}>
-                    {t("roles.teacherDescription")}
-                  </LocalizedText>
-                  <LocalizedText style={styles.link}>
-                    {t("roles.continueTeacher")}
-                  </LocalizedText>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.roleCard}
-                  onPress={() => chooseRole("parent")}
-                >
-                  <LocalizedText style={styles.cardTitle}>
-                    {t("roles.parent")}
-                  </LocalizedText>
-                  <LocalizedText style={styles.muted}>
-                    {t("roles.parentDescription")}
-                  </LocalizedText>
-                  <LocalizedText style={styles.link}>
-                    {t("roles.continueParent")}
-                  </LocalizedText>
-                </TouchableOpacity>
-
-                <LocalizedText
-                  style={styles.link}
-                  onPress={() => chooseRole("admin")}
-                >
-                  {t("roles.adminAccess")}
-                </LocalizedText>
+                <RoleCards onChoose={chooseRole} />
               </View>
             )}
 
             {page === "login" && (
               <View>
-                <LanguageSwitcher />
+                <LanguageSettings />
                 <LocalizedText
                   style={styles.back}
                   onPress={() => {
@@ -911,24 +896,16 @@ role === "teacher" &&
                 <LocalizedText style={styles.fieldLabel}>
                   {t("login.password")}
                 </LocalizedText>
-                <LocalizedTextInput
+                <PasswordInput
                   style={styles.input}
                   placeholder={t("login.passwordPlaceholder")}
                   value={password}
                   onChangeText={setPassword}
-                  secureTextEntry={!visible}
-                  autoCapitalize="none"
+                  accessibilityLabel={t("login.password")}
                 />
 
                 <LocalizedText style={styles.small}>
                   {t("login.passwordHint")}
-                </LocalizedText>
-
-                <LocalizedText
-                  style={styles.link}
-                  onPress={() => setVisible(!visible)}
-                >
-                  {t(visible ? "login.hidePassword" : "login.showPassword")}
                 </LocalizedText>
 
                 <LocalizedText
@@ -961,44 +938,36 @@ role === "teacher" &&
 
                 <LocalizedText
                   style={styles.link}
-                  onPress={() =>
-                    Alert.alert(
+                  onPress={() => {
+                    if (role === "student") {
+                      if (loading) return;
+                      setPassword("");
+                      setError("");
+                      setPage("studentActivation");
+                    } else Alert.alert(
                       t("login.comingSoon"),
                       t("login.activationUnavailable"),
-                    )
-                  }
+                    );
+                  }}
                 >
                   {t(info.help)}
                 </LocalizedText>
               </View>
             )}
 
-            {page === "dashboard" &&
-              user &&
-              user.role === role &&
-              role === "student" && (
-                <StudentDashboard
-                  student={user}
-                  onLogout={logOut}
-                  onMyClasses={() => openStudentPage("myClasses")}
-                  onMyQRCard={() => openStudentPage("studentQRCard")}
-                  onLearningMaterials={() =>
-                    openStudentPage("learningMaterials")
-                  }
+            {page === "studentActivation" && role === "student" && (
+              <View>
+                <LanguageSettings />
+                <StudentActivationScreen apiUrl={API_URL}
+                  onBack={() => setPage("login")}
+                  onActivated={(registrationNumber) => {
+                    setIdentifier(registrationNumber);
+                    setPage("login");
+                    Alert.alert(t("activation.successTitle"), t("activation.success"));
+                  }}
                 />
-              )}
-
-            {page === "myClasses" &&
-              user &&
-              user.role === role &&
-              role === "student" && (
-                <MyClassesScreen
-                  {...(classResult || { status: "loading" })}
-                  onBack={goBackFromStudentPage}
-                  onRetry={() => setClassAttempt(classAttempt + 1)}
-                  onSelectClass={selectStudentClass}
-                />
-              )}
+              </View>
+            )}
 
             {page === "studentQRCard" &&
               user &&
@@ -1007,6 +976,7 @@ role === "teacher" &&
                 <StudentQRCardScreen
                   {...(currentQr?.result || { status: "loading" })}
                   onBack={goBackFromStudentPage}
+                  backLabel={t(qrReturnPage.current === "studentProfile" ? "studentHome.profile" : "student.back")}
                   onRetry={() => setQrAttempt(qrAttempt + 1)}
                   onImageError={() => setQrResult((previous) => currentQr && previous === currentQr
                     ? { ...previous, result: { status: "error", errorKey: "student.qrInvalid" } }
@@ -1019,7 +989,7 @@ role === "teacher" &&
               user.role === role &&
               role === "teacher" && (
                 <View>
-                  <LanguageSwitcher />
+                  <LanguageSettings />
                   <Text style={styles.tag}>EDUTRACK</Text>
 
                   <LocalizedText style={styles.bigTitle}>
@@ -1100,18 +1070,23 @@ role === "teacher" &&
   </LocalizedText>
 
   <Button
-    title="Manage Students"
+    title={t("dashboard.manageStudents")}
     onPress={() => setPage("studentList")}
   />
 
   <Button
-    title="Manage Classes"
+    title={t("dashboard.manageClasses")}
     onPress={() => setPage("classList")}
   />
 
   <Button
-  title="Manage Materials"
+  title={t("dashboard.manageMaterials")}
   onPress={() => setPage("materialManagement")}
+  />
+
+  <Button
+    title={t("dashboard.manageParents")}
+    onPress={() => setPage(TEACHER_PARENT_PAGES.list)}
   />
 
 </View>
@@ -1221,24 +1196,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     marginBottom: 18,
     marginTop: 8,
-  },
-  studentCard: {
-    backgroundColor: BLUE,
-    borderRadius: 18,
-    padding: 20,
-    marginBottom: 15,
-  },
-  studentTitle: {
-    color: "#FFFFFF",
-    fontSize: 23,
-    fontWeight: "800",
-    marginVertical: 11,
-  },
-  whiteSmall: {
-    color: "#E0F1FA",
-    fontSize: 12,
-    lineHeight: 19,
-    marginBottom: 8,
   },
   roleCard: {
     backgroundColor: "#FFFFFF",

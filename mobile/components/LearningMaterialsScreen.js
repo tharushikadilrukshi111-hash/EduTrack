@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { useLanguage } from "../context/LanguageContext";
 import { LocalizedText, LocalizedTextInput } from "./LocalizedTypography";
-import LanguageSwitcher from "./LanguageSwitcher";
+import StudentTextAction from "./StudentTextAction";
 import { isPdfMaterial } from "../api/studentPdfDownloads";
 
 const COLORS = {
@@ -112,7 +112,6 @@ export default function LearningMaterialsScreen({
   const grade = selectedClass?.grade;
   const gradeLabel = Number.isFinite(grade) ? t("materials.grade", { grade }) : hasText(grade) ? grade.trim() : "";
   const classLabel = [className?.trim(), gradeLabel].filter(Boolean).join(" · ");
-  const canGoBack = typeof onBack === "function";
   const canRetry = typeof onRetry === "function";
 
   const downloadedIds = new Set(Array.isArray(downloadedMaterialIds) ? downloadedMaterialIds : []);
@@ -146,16 +145,7 @@ export default function LearningMaterialsScreen({
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t(canGoBack ? "common.back" : "materials.backUnavailable")}
-          accessibilityState={{ disabled: !canGoBack }}
-          disabled={!canGoBack}
-          onPress={canGoBack ? onBack : undefined}
-          style={styles.back}
-        >
-          <LocalizedText style={[styles.chevron, !canGoBack && styles.disabledChevron]}>‹</LocalizedText>
-        </Pressable>
+        <StudentTextAction back label={t("common.back")} onPress={onBack} />
         <View style={styles.heading}>
           {!!classLabel && <LocalizedText style={styles.classLabel}>{classLabel}</LocalizedText>}
           <LocalizedText accessibilityRole="header" style={styles.title}>{t("materials.title")}</LocalizedText>
@@ -177,7 +167,6 @@ export default function LearningMaterialsScreen({
         )}
         ListHeaderComponent={(
           <View>
-            <LanguageSwitcher />
             <LocalizedText style={styles.label}>{t("materials.search")}</LocalizedText>
             <LocalizedTextInput
               accessibilityLabel={t("materials.search")}
@@ -228,16 +217,12 @@ export default function LearningMaterialsScreen({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.canvas },
   header: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: "column",
+    gap: 14,
     paddingHorizontal: 24,
     paddingVertical: 16,
-    minHeight: 90,
   },
-  back: { minWidth: 44, minHeight: 48, justifyContent: "center" },
-  chevron: { fontSize: 30, color: COLORS.teal },
-  disabledChevron: { color: COLORS.muted },
-  heading: { flex: 1, gap: 4 },
+  heading: { gap: 4 },
   classLabel: { color: COLORS.teal, fontSize: 12, fontWeight: "500", textTransform: "uppercase" },
   title: { color: COLORS.ink, fontSize: 26, fontWeight: "700", lineHeight: 34 },
   content: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 32 },

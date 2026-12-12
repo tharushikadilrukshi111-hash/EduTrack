@@ -3,19 +3,14 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "rea
 import ClassCard from "./ClassCard";
 import { useLanguage } from "../context/LanguageContext";
 import { LocalizedText } from "./LocalizedTypography";
-import LanguageSwitcher from "./LanguageSwitcher";
 import { isValidClassList } from "../api/studentClasses";
 
-export default function MyClassesScreen({ classes, status = "loading", errorKey, onBack, onRetry, onSelectClass }) {
+export default function MyClassesScreen({ classes, status = "loading", errorKey, onRetry, onSelectClass }) {
   const { t } = useLanguage();
   const invalidData = status === "success" && !isValidClassList(classes);
   const displayStatus = invalidData ? "error" : status;
   return (
     <View>
-      <LanguageSwitcher />
-      <TouchableOpacity onPress={onBack} accessibilityRole="button" style={styles.back}>
-        <LocalizedText style={styles.backText}>‹ {t("student.back")}</LocalizedText>
-      </TouchableOpacity>
       <Text style={styles.tag}>EDUTRACK</Text>
       <LocalizedText style={styles.title} accessibilityRole="header">{t("student.myClasses")}</LocalizedText>
       <LocalizedText style={styles.description}>{t("student.classesDescription")}</LocalizedText>
@@ -60,8 +55,6 @@ export default function MyClassesScreen({ classes, status = "loading", errorKey,
 }
 
 const styles = StyleSheet.create({
-  back: { minHeight: 48, justifyContent: "center", marginBottom: 12 },
-  backText: { color: "#078692", fontSize: 14, fontWeight: "700" },
   tag: { color: "#078692", fontSize: 11, fontWeight: "700", marginBottom: 10 },
   title: { color: "#173B64", fontSize: 27, fontWeight: "800", marginBottom: 12 },
   description: { color: "#718198", fontSize: 13, lineHeight: 21, marginBottom: 24 },

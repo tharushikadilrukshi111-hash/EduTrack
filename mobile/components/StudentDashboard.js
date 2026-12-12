@@ -1,85 +1,147 @@
 import React from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { useLanguage } from "../context/LanguageContext";
 import { LocalizedText } from "./LocalizedTypography";
-import LanguageSwitcher from "./LanguageSwitcher";
+import LanguageSettings from "./LanguageSettings";
+import StudentTextAction from "./StudentTextAction";
 
-export default function StudentDashboard({ student, onLogout, onMyClasses, onMyQRCard, onLearningMaterials }) {
+const tabs = [
+  { page: "dashboard", label: "home", icon: "⌂" },
+  { page: "myClasses", label: "classes", icon: "▤" },
+  { page: "studentProgress", label: "progress", icon: "▥" },
+  { page: "studentProfile", label: "profile", icon: "○" },
+];
+
+export default function StudentDashboard({
+  student, page, onNavigate, onBack, onLogout, onMyClasses, onMyQRCard, onLearningMaterials, children,
+}) {
   const { t } = useLanguage();
-  return (
-    <View>
-      <LanguageSwitcher />
-      <Text style={styles.tag}>EDUTRACK</Text>
-      <LocalizedText style={styles.bigTitle}>{t("dashboard.student")}</LocalizedText>
-      <LocalizedText style={styles.muted}>
-        {t("dashboard.welcome", { name: student?.name || t("dashboard.defaultUser") })}
-      </LocalizedText>
-      <View style={styles.roleCard}>
-        <LocalizedText style={styles.cardTitle}>✓ {t("dashboard.loginSuccessful")}</LocalizedText>
-        <LocalizedText style={styles.muted}>{t("dashboard.comingSoon")}</LocalizedText>
-      </View>
-      <TouchableOpacity onPress={onMyClasses} style={styles.button} accessibilityRole="button">
-        <LocalizedText style={styles.buttonText}>{t("student.myClasses")}</LocalizedText>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={onMyQRCard} style={styles.button} accessibilityRole="button">
-        <LocalizedText style={styles.buttonText}>{t("student.myQRCard")}</LocalizedText>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={onLearningMaterials} disabled={typeof onLearningMaterials !== "function"} style={styles.button} accessibilityRole="button">
-        <LocalizedText style={styles.buttonText}>{t("materials.title")}</LocalizedText>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={onLogout} style={styles.button} accessibilityRole="button">
-        <LocalizedText style={styles.buttonText}>{t("dashboard.logout")}</LocalizedText>
-      </TouchableOpacity>
+  const name = student?.name || t("dashboard.defaultUser");
+  const progressCards = (
+    <View style={styles.progressGrid}>
+      {["quizActivity", "quizScores"].map((metric) => (
+        <View key={metric} style={[styles.card, styles.metric]}>
+          <Text accessible={false} style={styles.metricMark}>—</Text>
+          <LocalizedText style={styles.cardTitle}>{t(`studentHome.${metric}`)}</LocalizedText>
+          <LocalizedText style={styles.detail}>{t("login.comingSoon")}</LocalizedText>
+        </View>
+      ))}
     </View>
+  );
+
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView edges={Platform.OS === "ios" ? [] : ["top", "bottom", "left", "right"]} style={styles.screen}>
+        <ScrollView key={page} style={styles.scroll} contentContainerStyle={styles.content}>
+          {page !== "dashboard" && <StudentTextAction back label={t("student.back")} onPress={onBack} />}
+          {page === "dashboard" && (
+            <>
+              <View style={styles.header}>
+                <Text style={styles.brand}>EDUTRACK</Text>
+                <LocalizedText accessibilityRole="header" style={styles.title}>
+                  {t("dashboard.welcome", { name })}
+                </LocalizedText>
+              </View>
+              <View style={styles.hero}>
+                <LocalizedText accessibilityRole="header" style={styles.heroTitle}>{t("studentHome.nextStep")}</LocalizedText>
+                <LocalizedText style={styles.heroDetail}>{t("studentHome.nextStepDescription")}</LocalizedText>
+                <TouchableOpacity style={styles.heroButton} onPress={onMyClasses} accessibilityRole="button">
+                  <LocalizedText style={styles.linkText}>{t("student.myClasses")}</LocalizedText>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.section}>
+                <LocalizedText accessibilityRole="header" style={styles.sectionTitle}>{t("studentHome.learningProgress")}</LocalizedText>
+                {progressCards}
+              </View>
+              <View style={styles.section}>
+                <LocalizedText accessibilityRole="header" style={styles.sectionTitle}>{t("studentHome.continueLearning")}</LocalizedText>
+                {[["materials.title", onLearningMaterials], ["student.myQRCard", onMyQRCard]].map(([label, action]) => (
+                  <TouchableOpacity key={label} style={[styles.card, styles.action]} onPress={action}
+                    accessibilityRole="button" accessibilityLabel={t(label)}>
+                    <LocalizedText style={styles.actionTitle}>{t(label)}</LocalizedText>
+                    <Text accessible={false} style={styles.linkText}>›</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
+          {page === "myClasses" && children}
+          {page === "studentProgress" && (
+            <View style={styles.section}>
+              <LocalizedText accessibilityRole="header" style={styles.title}>{t("studentHome.learningProgress")}</LocalizedText>
+              <LocalizedText style={styles.detail}>{t("studentHome.progressDescription")}</LocalizedText>
+              {progressCards}
+            </View>
+          )}
+          {page === "studentProfile" && (
+            <View style={styles.section}>
+              <LocalizedText accessibilityRole="header" style={styles.title}>{t("studentHome.profile")}</LocalizedText>
+              <View style={styles.card}>
+                <LocalizedText style={styles.cardTitle}>{name}</LocalizedText>
+                <LocalizedText style={styles.detail}>{t("studentHome.profileDescription")}</LocalizedText>
+              </View>
+              <TouchableOpacity style={[styles.card, styles.action]} onPress={onMyQRCard}
+                accessibilityRole="button" accessibilityLabel={t("student.myQRCard")}>
+                <LocalizedText style={styles.actionTitle}>{t("student.myQRCard")}</LocalizedText>
+              </TouchableOpacity>
+              <LanguageSettings />
+              <StudentTextAction label={t("dashboard.logout")} onPress={onLogout} />
+            </View>
+          )}
+        </ScrollView>
+        <View style={styles.tabBar} accessibilityRole="tablist">
+          {tabs.map((tab) => {
+            const selected = page === tab.page;
+            const label = t(`studentHome.${tab.label}`);
+            return (
+              <TouchableOpacity key={tab.page} accessibilityRole="tab" accessibilityLabel={label}
+                accessibilityState={{ selected }} onPress={() => onNavigate(tab.page)}
+                style={[styles.tab, selected && styles.selectedTab]}>
+                <Text accessible={false} style={[styles.tabIcon, selected && styles.activeText]}>{tab.icon}</Text>
+                <LocalizedText style={[styles.tabLabel, selected && styles.activeText]}>{label}</LocalizedText>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
-const BLUE = "#173B64";
-const TEAL = "#078692";
+const navy = "#173B64";
+const teal = "#067580";
+const muted = "#536781";
 
 const styles = StyleSheet.create({
-  tag: {
-    color: TEAL,
-    fontSize: 11,
-    fontWeight: "700",
-    marginBottom: 10,
-  },
-  bigTitle: {
-    color: BLUE,
-    fontSize: 27,
-    fontWeight: "800",
-    marginBottom: 12,
-  },
-  muted: {
-    color: "#718198",
-    fontSize: 13,
-    lineHeight: 21,
-    marginBottom: 18,
-  },
-  roleCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#DEE7EF",
-    padding: 17,
-    marginBottom: 13,
-  },
-  cardTitle: {
-    color: BLUE,
-    fontSize: 16,
-    fontWeight: "800",
-    marginBottom: 8,
-  },
-  button: {
-    backgroundColor: TEAL,
-    paddingVertical: 16,
-    borderRadius: 10,
-    alignItems: "center",
-    marginTop: 9,
-  },
-  buttonText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "700",
-  },
+  screen: { flex: 1, backgroundColor: "#F4F7FB" },
+  scroll: { flex: 1, minHeight: 0 },
+  content: { width: "100%", maxWidth: 560, alignSelf: "center", padding: 20, gap: 22 },
+  header: { gap: 6 },
+  brand: { color: teal, fontSize: 12, fontWeight: "800", letterSpacing: 1.5 },
+  title: { color: navy, fontSize: 28, fontWeight: "800" },
+  hero: { backgroundColor: navy, borderRadius: 22, padding: 20, gap: 10 },
+  heroTitle: { color: "#FFFFFF", fontSize: 22, fontWeight: "800" },
+  heroDetail: { color: "#E4EEF8", fontSize: 15 },
+  heroButton: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", backgroundColor: "#FFFFFF",
+    borderRadius: 12, paddingHorizontal: 16, paddingVertical: 8, marginTop: 4 },
+  section: { gap: 10 },
+  sectionTitle: { color: navy, fontSize: 20, fontWeight: "800" },
+  progressGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  card: { backgroundColor: "#FFFFFF", borderColor: "#DEE7EF", borderWidth: 1, borderRadius: 16, padding: 14, gap: 4 },
+  metric: { flexGrow: 1, flexBasis: 130 },
+  metricMark: { color: teal, fontSize: 22, fontWeight: "800" },
+  cardTitle: { color: navy, fontSize: 15, fontWeight: "700" },
+  detail: { color: muted, fontSize: 14 },
+  action: { minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  actionTitle: { color: navy, fontSize: 16, fontWeight: "700", flexShrink: 1 },
+  linkText: { color: teal, fontSize: 15, fontWeight: "700" },
+  tabBar: { flexShrink: 0, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderColor: "#DEE7EF",
+    flexDirection: "row", justifyContent: "center", padding: 6, gap: 2 },
+  tab: { flex: 1, maxWidth: 135, minHeight: 52, borderRadius: 12, justifyContent: "center",
+    alignItems: "center", paddingVertical: 4, paddingHorizontal: 2 },
+  selectedTab: { backgroundColor: "#E3F3F4" },
+  tabIcon: { color: muted, fontSize: 20 },
+  tabLabel: { color: muted, fontSize: 12, fontWeight: "700", textAlign: "center" },
+  activeText: { color: teal },
 });

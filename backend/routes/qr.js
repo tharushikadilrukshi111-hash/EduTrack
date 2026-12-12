@@ -1,45 +1,12 @@
 const express = require('express');
-const crypto = require('crypto');
 const mongoose = require('mongoose');
 const QRCode = require('qrcode');
 
 const Student = require('../models/Student');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { buildPayload, identifyStudent } = require('../utils/qrIdentify');
 
 const router = express.Router();
-
-const PREFIX = 'EDUTRACK';
-
-// Signature stops people from forging a QR from a guessed registration number
-function sign(registrationNumber) {
-  return crypto
-    .createHmac('sha256', process.env.JWT_SECRET)
-    .update(registrationNumber)
-    .digest('hex')
-    .slice(0, 16);
-}
-
-function buildPayload(registrationNumber) {
-  return `${PREFIX}:${registrationNumber}:${sign(registrationNumber)}`;
-}
-
-// Returns the registration number if the payload is valid, otherwise null
-function parsePayload(payload) {
-  if (typeof payload !== 'string') return null;
-
-  const parts = payload.trim().split(':');
-  if (parts.length !== 3 || parts[0] !== PREFIX) return null;
-
-  const [, registrationNumber, signature] = parts;
-  const expected = Buffer.from(sign(registrationNumber));
-  const given = Buffer.from(signature);
-
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) {
-    return null;
-  }
-
-  return registrationNumber;
-}
 
 function formatStudent(student) {
   const user = student.userId && student.userId.name ? student.userId : null;
@@ -114,32 +81,13 @@ router.get('/student/:id', requireAuth, requireRole('teacher'), async (req, res)
 // POST /api/qr/identify - identify a student by QR payload or registration number
 router.post('/identify', requireAuth, requireRole('teacher'), async (req, res) => {
   try {
-    const { qrPayload, registrationNumber } = req.body || {};
+    const result = await identifyStudent(req.body || {});
 
-    let regNo = null;
-
-    if (qrPayload !== undefined) {
-      regNo = parsePayload(qrPayload);
-
-      if (!regNo) {
-        return res.status(400).json({ message: 'Invalid or tampered QR code.' });
-      }
-    } else if (typeof registrationNumber === 'string' && registrationNumber.trim()) {
-      regNo = registrationNumber.trim().toUpperCase();
-    } else {
-      return res.status(400).json({
-        message: 'Provide qrPayload or registrationNumber.'
-      });
+    if (!result.student) {
+      return res.status(result.status).json({ message: result.message });
     }
 
-    const student = await Student.findOne({ registrationNumber: regNo })
-      .populate('userId', 'name email');
-
-    if (!student) {
-      return res.status(404).json({ message: 'Student not found.' });
-    }
-
-    res.json({ student: formatStudent(student) });
+    res.json({ student: formatStudent(result.student) });
   } catch (error) {
     console.error('Identify student error:', error.message);
     res.status(500).json({ message: 'Server error. Try again later.' });

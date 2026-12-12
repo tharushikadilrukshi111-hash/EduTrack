@@ -17,8 +17,10 @@ import {
   removeStudent,
   deleteClass,
 } from "../../api/teacherClasses";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function ClassListScreen({ onAddClass , onBack}) {
+  const { t } = useLanguage();
   const [classes, setClasses] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [registrationNumber, setRegistrationNumber] = useState("");
@@ -136,6 +138,8 @@ export default function ClassListScreen({ onAddClass , onBack}) {
       <TouchableOpacity
         style={styles.backButton}
         onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel={t("dashboard.back")}
       >
         <Text style={styles.backText}>‹</Text>
       </TouchableOpacity>

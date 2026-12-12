@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { LocalizedText } from "./LocalizedTypography";
+import { SinhalaText } from "./SinhalaTypography";
+import { SUPPORTED_LANGUAGES } from "../localization/i18n";
 import { useLanguage } from "../context/LanguageContext";
 
 export default function LanguageSwitcher() {
@@ -32,10 +34,10 @@ export default function LanguageSwitcher() {
   }
 
   return (
-    <View style={styles.container}>
-      <LocalizedText style={styles.label}>{t("language.label")}</LocalizedText>
+    <View>
+      <LocalizedText accessibilityRole="header" style={styles.label}>{t("language.label")}</LocalizedText>
       <View style={styles.options}>
-        {["en", "si"].map((code) => (
+        {SUPPORTED_LANGUAGES.map((code) => (
           <Pressable
             key={code}
             accessibilityRole="button"
@@ -45,9 +47,9 @@ export default function LanguageSwitcher() {
             onPress={() => selectLanguage(code)}
             style={[styles.option, language === code && styles.selected, saving && styles.saving]}
           >
-            <LocalizedText style={[styles.text, language === code && styles.selectedText]}>
+            <SinhalaText enabled={code === "si"} weight="bold" style={[styles.text, language === code && styles.selectedText]}>
               {t(code === "en" ? "language.english" : "language.sinhala")}
-            </LocalizedText>
+            </SinhalaText>
           </Pressable>
         ))}
       </View>
@@ -57,8 +59,7 @@ export default function LanguageSwitcher() {
 }
 
 const styles = StyleSheet.create({
-  container: { marginBottom: 24 },
-  label: { color: "#173B64", fontSize: 13, fontWeight: "700", marginBottom: 8 },
+  label: { color: "#173B64", fontSize: 18, fontWeight: "700", marginBottom: 12 },
   options: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   option: { minHeight: 48, minWidth: 96, justifyContent: "center", alignItems: "center", padding: 12, borderWidth: 1, borderColor: "#078692", borderRadius: 10 },
   selected: { backgroundColor: "#078692" },

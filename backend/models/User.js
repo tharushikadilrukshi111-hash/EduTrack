@@ -32,9 +32,26 @@ const userSchema = new mongoose.Schema(
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address']
     },
 
+    // Optional contact number, same rule as Student.phone (set from /api/profile)
+    phone: {
+      type: String,
+      trim: true,
+      match: [/^\+?[0-9]{7,15}$/, 'Please provide a valid phone number']
+    },
+
        passwordHash: {
       type: String,
       required: [true, 'Password hash is required']
+    },
+
+    studentActivation: {
+      type: new mongoose.Schema({
+        teacherId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        status: { type: String, enum: ['pending', 'approved', 'activated'], required: true },
+        codeDigest: { type: String, select: false },
+        expiresAt: Date
+      }, { _id: false }),
+      default: undefined
     },
 
     language: {
@@ -44,6 +61,12 @@ const userSchema = new mongoose.Schema(
         message: 'Language must be "en" or "si"'
       },
       default: 'en'
+    },
+
+    // Deactivated accounts keep their data but cannot sign in
+    isActive: {
+      type: Boolean,
+      default: true
     }
   },
   {
