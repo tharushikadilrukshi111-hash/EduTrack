@@ -675,7 +675,7 @@ test("Language settings immediately translate Profile and Teacher dashboard with
       all(env.render(AppContent)).find((node) => node.type === Classes).props.onAddClass();
       const AddClass = env.load("screens/teacher/AddClassScreen.js").default;
       all(env.render(AppContent)).find((node) => node.type === AddClass).props.onBack();
-      button(env.render(AppContent), tr.t("dashboard.back")).props.onPress();
+      all(env.render(AppContent)).find((node) => node.type === Classes).props.onBack();
       button(env.render(AppContent), tr.t("dashboard.manageMaterials")).props.onPress();
       const ManageMaterials = env.load("screens/teacher/MaterialManagementScreen.js").default;
       assert.ok(all(env.render(AppContent)).some((node) => node.type === ManageMaterials));
