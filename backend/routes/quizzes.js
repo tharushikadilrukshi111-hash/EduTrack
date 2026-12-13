@@ -243,4 +243,90 @@ router.post('/', requireRole('teacher'), async (req, res) => {
   }
 });
 
+ // POST /api/quizzes/:id/publish
+ // Publish a quiz created by the logged-in teacher
+
+router.post('/:id/publish', requireRole('teacher'), async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Validate quiz ID
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        message: 'Invalid quiz ID.'
+      });
+    }
+
+    // Find quiz belonging to this teacher
+    const quiz = await Quiz.findOne({
+      _id: id,
+      createdBy: req.user.sub
+    });
+
+    if (!quiz) {
+      return res.status(404).json({
+        message: 'Quiz not found or access denied.'
+      });
+    }
+
+    // Prevent duplicate publishing
+    if (quiz.isPublished) {
+      return res.status(200).json({
+        message: 'Quiz is already published.',
+        isPublished: true
+      });
+    }
+
+    // Verify class ownership and active status
+    const classExists = await Class.findOne({
+      _id: quiz.classId,
+      teacherId: req.user.sub,
+      isActive: true
+    }).select('_id');
+
+    if (!classExists) {
+      return res.status(403).json({
+        message: 'You cannot publish a quiz for this class.'
+      });
+    }
+
+    // Verify due date
+    if (quiz.dueDate && quiz.dueDate <= new Date()) {
+      return res.status(400).json({
+        message: 'Quiz due date has already passed.'
+      });
+    }
+
+    // Verify questions
+    if (!quiz.questions || quiz.questions.length === 0) {
+      return res.status(400).json({
+        message: 'Quiz must contain at least one question.'
+      });
+    }
+
+    // Publish quiz
+    quiz.isPublished = true;
+
+    await quiz.save();
+
+    return res.status(200).json({
+      message: 'Quiz published successfully.',
+      quiz: {
+        id: quiz._id,
+        title: quiz.title,
+        isPublished: quiz.isPublished,
+        totalMarks: quiz.totalMarks,
+        dueDate: quiz.dueDate
+      }
+    });
+
+  } catch (error) {
+    console.error('Publish quiz error:', error.message);
+
+    return res.status(500).json({
+      message: 'Unable to publish quiz.'
+    });
+  }
+});
+
 module.exports = router;
