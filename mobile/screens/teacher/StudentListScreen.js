@@ -33,12 +33,29 @@ export default function StudentListScreen({ onAddStudent, onBack }) {
     approvalRequest.current = true;
     setApprovingId(student.id);
     setApprovalError(false);
+
     try {
       const result = await approveStudent(student.id);
-      if (typeof result?.code !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(result.code)) throw new Error();
-      setStudents((previous) => previous.map((row) =>
-        row.id === student.id ? { ...row, activationStatus: "approved" } : row));
-      setApproval({ registration: student.registrationNumber, code: result.code });
+
+      if (
+        typeof result?.code !== "string" ||
+        !/^[A-Za-z0-9_-]{22}$/.test(result.code)
+      ) {
+        throw new Error();
+      }
+
+      setStudents((previous) =>
+        previous.map((row) =>
+          row.id === student.id
+            ? { ...row, activationStatus: "approved" }
+            : row
+        )
+      );
+
+      setApproval({
+        registration: student.registrationNumber,
+        code: result.code,
+      });
     } catch {
       setApprovalError(true);
     } finally {
@@ -117,8 +134,18 @@ export default function StudentListScreen({ onAddStudent, onBack }) {
 
       {loading && <ActivityIndicator color="#078692" />}
 
-      {!!error && <Text style={styles.error}>{error}</Text>}
-      {approvalError && <LocalizedText accessibilityLiveRegion="polite" style={styles.error}>{t("activation.approvalFailed")}</LocalizedText>}
+      {!!error && (
+        <Text style={styles.error}>{error}</Text>
+      )}
+
+      {approvalError && (
+        <LocalizedText
+          accessibilityLiveRegion="polite"
+          style={styles.error}
+        >
+          {t("activation.approvalFailed")}
+        </LocalizedText>
+      )}
 
       <FlatList
         style={{ flex: 1 }}
@@ -150,13 +177,24 @@ export default function StudentListScreen({ onAddStudent, onBack }) {
             <Text style={styles.subtitle}>
               {item.phone || "No phone"}
             </Text>
-            {["pending", "approved", "activated"].includes(item.activationStatus) && (
-              <LocalizedText style={styles.subtitle}>{t(`activation.${item.activationStatus}`)}</LocalizedText>
+
+            {["pending", "approved", "activated"].includes(
+              item.activationStatus
+            ) && (
+              <LocalizedText style={styles.subtitle}>
+                {t(`activation.${item.activationStatus}`)}
+              </LocalizedText>
             )}
+
             {item.canApprove && (
               <StudentTextAction
-                label={t(approvingId === item.id ? "common.loading" :
-                  item.activationStatus === "approved" ? "activation.reissue" : "activation.approve")}
+                label={t(
+                  approvingId === item.id
+                    ? "common.loading"
+                    : item.activationStatus === "approved"
+                    ? "activation.reissue"
+                    : "activation.approve"
+                )}
                 disabled={Boolean(approvingId)}
                 onPress={() => issueCode(item)}
               />
@@ -173,14 +211,39 @@ export default function StudentListScreen({ onAddStudent, onBack }) {
           + Add New Student
         </Text>
       </TouchableOpacity>
+
       {approval && (
-        <Modal transparent onRequestClose={() => setApproval(null)}>
+        <Modal
+          transparent
+          onRequestClose={() => setApproval(null)}
+        >
           <View style={styles.overlay}>
-            <ScrollView style={styles.codePanel} contentContainerStyle={styles.codeContent} bounces={false}>
-              <LocalizedText accessibilityRole="header" style={styles.name}>{t("activation.code")}</LocalizedText>
-              <LocalizedText>{t("activation.share", { number: approval.registration })}</LocalizedText>
-              <Text selectable style={styles.name}>{approval.code}</Text>
-              <StudentTextAction label={t("language.done")} onPress={() => setApproval(null)} />
+            <ScrollView
+              style={styles.codePanel}
+              contentContainerStyle={styles.codeContent}
+              bounces={false}
+            >
+              <LocalizedText
+                accessibilityRole="header"
+                style={styles.name}
+              >
+                {t("activation.code")}
+              </LocalizedText>
+
+              <LocalizedText>
+                {t("activation.share", {
+                  number: approval.registration,
+                })}
+              </LocalizedText>
+
+              <Text selectable style={styles.name}>
+                {approval.code}
+              </Text>
+
+              <StudentTextAction
+                label={t("language.done")}
+                onPress={() => setApproval(null)}
+              />
             </ScrollView>
           </View>
         </Modal>
@@ -190,15 +253,29 @@ export default function StudentListScreen({ onAddStudent, onBack }) {
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24, backgroundColor: "#173B6466" },
-  codePanel: { flexGrow: 0, width: "100%", maxWidth: 420, backgroundColor: "#FFFFFF", borderRadius: 16 },
-  codeContent: { padding: 20, gap: 12 },
+  overlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+    backgroundColor: "#173B6466",
+  },
+  codePanel: {
+    flexGrow: 0,
+    width: "100%",
+    maxWidth: 420,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 16,
+  },
+  codeContent: {
+    padding: 20,
+    gap: 12,
+  },
   container: {
     flex: 1,
     padding: 20,
     backgroundColor: "#F4F7FB",
   },
-
   backButton: {
     width: 42,
     height: 42,
@@ -206,13 +283,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 8,
   },
-
   backText: {
     fontSize: 36,
     color: "#078692",
     fontWeight: "400",
   },
-
   title: {
     fontSize: 24,
     fontWeight: "bold",
