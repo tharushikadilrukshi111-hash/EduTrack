@@ -89,9 +89,12 @@ export default function StudentListScreen({ onAddStudent, onBack }) {
 
   return (
     <View style={styles.container}>
+
       <TouchableOpacity
         style={styles.backButton}
         onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel={t("dashboard.back")}
       >
         <Text style={styles.backText}>‹</Text>
       </TouchableOpacity>
@@ -291,6 +294,7 @@ const styles = StyleSheet.create({
     color: "#173B64",
     marginBottom: 10,
   },
+
   input: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
@@ -299,6 +303,7 @@ const styles = StyleSheet.create({
     padding: 14,
     marginTop: 15,
   },
+
   card: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
@@ -307,15 +312,18 @@ const styles = StyleSheet.create({
     padding: 16,
     marginVertical: 6,
   },
+
   name: {
     fontSize: 17,
     fontWeight: "bold",
     color: "#173B64",
   },
+
   subtitle: {
     color: "#718198",
     marginTop: 5,
   },
+
   button: {
     backgroundColor: "#078692",
     padding: 15,
@@ -323,10 +331,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginVertical: 8,
   },
+
   buttonText: {
     color: "#FFFFFF",
     fontWeight: "bold",
   },
+
   error: {
     color: "#B52C40",
     marginVertical: 10,

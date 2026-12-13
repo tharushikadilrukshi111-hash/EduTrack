@@ -17,8 +17,10 @@ import {
   removeStudent,
   deleteClass,
 } from "../../api/teacherClasses";
+import { useLanguage } from "../../context/LanguageContext";
 
 export default function ClassListScreen({ onAddClass , onBack}) {
+  const { t } = useLanguage();
   const [classes, setClasses] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [registrationNumber, setRegistrationNumber] = useState("");
@@ -131,17 +133,18 @@ export default function ClassListScreen({ onAddClass , onBack}) {
   }
 
   return (
-<View style={styles.container}>
+    <View style={styles.container}>
 
-  {/* Back Button */}
-  <TouchableOpacity
-    style={styles.backButton}
-    onPress={onBack}
-  >
-    <Text style={styles.backText}>‹</Text>
-  </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.backButton}
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel={t("dashboard.back")}
+      >
+        <Text style={styles.backText}>‹</Text>
+      </TouchableOpacity>
 
-  <Text style={styles.title}>Class Management</Text>
+      <Text style={styles.title}>Class Management</Text>
 
       <Text style={styles.subtitle}>
         Manage your classes and students
@@ -283,18 +286,19 @@ const styles = StyleSheet.create({
     backgroundColor: "#F4F7FB",
   },
   backButton: {
-  width: 42,
-  height: 42,
-  justifyContent: "center",
-  alignItems: "center",
-  marginBottom: 8,
-},
+    width: 42,
+    height: 42,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 8,
+  },
 
-backText: {
-  fontSize: 36,
-  color: "#078692",
-  fontWeight: "400",
-},
+  backText: {
+    fontSize: 36,
+    color: "#078692",
+    fontWeight: "400",
+  },
+  
   title: {
     fontSize: 24,
     fontWeight: "bold",

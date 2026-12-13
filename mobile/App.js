@@ -648,7 +648,7 @@ function AppContent() {
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-       {user?.role === "teacher" &&
+        {user?.role === "teacher" &&
 role === "teacher" &&
 [
   "studentList",
@@ -661,14 +661,12 @@ role === "teacher" &&
 ].includes(page) ? (
   <View style={styles.materialsScreen}>
 
-    
-{page === "studentList" && (
-  <StudentListScreen
-    onBack={() => setPage("dashboard")}
-    onAddStudent={() => setPage("addStudent")}
-  />
-)}
-
+    {page === "studentList" && (
+      <StudentListScreen
+        onBack={() => setPage("dashboard")}
+        onAddStudent={() => setPage("addStudent")}
+      />
+    )}
 
     {page === "addStudent" && (
       <AddStudentScreen
@@ -677,9 +675,10 @@ role === "teacher" &&
     )}
 
     {page === "classList" && (
-        <ClassListScreen
-          onAddClass={() => setPage("addClass")}
-        />
+      <ClassListScreen
+        onBack={() => setPage("dashboard")}
+        onAddClass={() => setPage("addClass")}
+      />
     )}
 
     {page === "addClass" && (
@@ -1099,6 +1098,7 @@ role === "teacher" &&
 
                 </View>
               )}
+        
           </ScrollView>
         )}
       </KeyboardAvoidingView>
