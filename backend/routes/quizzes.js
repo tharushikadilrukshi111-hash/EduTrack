@@ -11,6 +11,32 @@ const router = express.Router();
 
 router.use(requireAuth);
 
+
+// GET /api/quizzes - Get all quizzes created by the logged-in teacher
+router.get('/', requireRole('teacher'), async (req, res) => {
+  try {
+    const quizzes = await Quiz.find({
+      createdBy: req.user.sub
+    })
+      .populate('classId', 'name subject isActive')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.json({
+      count: quizzes.length,
+      quizzes
+    });
+
+  } catch (error) {
+    console.error('Get teacher quizzes error:', error.message);
+
+    res.status(500).json({
+      message: 'Unable to retrieve quizzes.'
+    });
+  }
+});
+
+
 // POST /api/quizzes - Create a quiz (teacher only)
 router.post('/', requireRole('teacher'), async (req, res) => {
   try {
