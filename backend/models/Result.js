@@ -64,6 +64,26 @@ totalMarks: {
   min: 1
 },
 
+// Teacher approval status
+approvalStatus: {
+  type: String,
+  enum: ['pending', 'approved'],
+  default: 'pending'
+},
+
+// Teacher who approved the result
+approvedBy: {
+  type: mongoose.Schema.Types.ObjectId,
+  ref: 'User',
+  default: null
+},
+
+// Approval date
+approvedAt: {
+  type: Date,
+  default: null
+},
+
     submittedAt: {
       type: Date,
       default: Date.now
@@ -77,4 +97,5 @@ totalMarks: {
 resultSchema.index({ studentId: 1, submittedAt: -1 });
 resultSchema.index({ quizId: 1 });
 resultSchema.index({ studentId: 1, quizId: 1, submittedAt: -1 });
+resultSchema.index({ quizId: 1, approvalStatus: 1 });
 module.exports = mongoose.model('Result', resultSchema);
