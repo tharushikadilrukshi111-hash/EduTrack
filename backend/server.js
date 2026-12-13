@@ -13,6 +13,7 @@ const { router: studentActivationRoutes } = require('./routes/studentActivation'
 const qrRoutes = require('./routes/qr');
 const classRoutes = require('./routes/classes');
 const materialRoutes = require('./routes/materials');
+const quizRoutes = require('./routes/quizzes');
 const parentManageRoutes = require('./routes/parents');
 const parentRoutes = require('./routes/parent');
 const adminUserRoutes = require('./routes/adminUsers');
