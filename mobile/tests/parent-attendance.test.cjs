@@ -263,13 +263,28 @@ test("attendance tab: the filter loads the last 3 months, and a late 30-day answ
   assert.equal(asked.length, 3, "switching back asks again");
 });
 
-test("attendance tab: nothing marked yet shows one friendly message, not zeros or empty charts", async () => {
+test("attendance tab: nothing marked yet shows the summary with dashes and the friendly message", async () => {
   const view = screen({ stats: EMPTY_STATS, days: NO_DAYS });
   const tree = await loaded(view);
+  // The summary is there, with a dash for the rate and for every count
+  assert.match(text(tree), /Summary - last 3 months/);
+  const rate = labelled(tree, "Attendance rate: No records yet");
+  assert.ok(rate, "rate card");
+  assert.ok(all(rate).some((n) => n.type === "Text" && n.props.children?.[0] === "-"), "the rate is a dash");
+  for (const status of ["Present", "Late", "Absent", "Excused"]) {
+    const card = labelled(tree, `${status}: No records yet`);
+    assert.ok(card, status);
+    assert.ok(all(card).some((n) => n.type === "Text" && n.props.children?.[0] === "-"), `${status} is a dash`);
+  }
+  // ...and the friendly message under it, not a lone card
   assert.match(text(tree), /No attendance has been marked yet/);
   assert.match(text(tree), /after a teacher marks it/);
-  assert.doesNotMatch(text(tree), /Attendance rate|Attendance by month|Attendance by class|Attendance days|Last 30 days|0%|null|NaN/);
+  const shown = text(tree);
+  assert.ok(shown.indexOf("Attendance rate") < shown.indexOf("No attendance has been marked yet"), "summary first, then the message");
+  // No empty charts, no empty list, and never zeros or 0%
+  assert.doesNotMatch(shown, /Attendance by month|Attendance by class|Attendance days|Last 30 days|0%|0 of 0|null|NaN|undefined/);
   assert.equal(labelled(tree, "Present: 0"), undefined);
+  assert.equal(all(tree).filter((n) => n.type === "Text" && /^\d/.test(String(n.props.children?.[0] ?? ""))).length, 0, "no numbers at all");
 });
 
 test("attendance tab: a period with no days says so, and the cards and charts stay", async () => {
@@ -400,6 +415,7 @@ test("attendance tab switches to Sinhala text, including the tab bar", async () 
 
   const empty = await loaded(screen({ locale: "si", stats: EMPTY_STATS, days: NO_DAYS }));
   assert.ok(text(empty).includes(tr.t("parentAttendance.emptyTitle")));
+  assert.ok(labelled(empty, `${tr.t("parentAttendance.rate")}: ${tr.t("parentAttendance.noRate")}`), "Sinhala empty summary");
   assert.ok(text(await loaded(screen({ locale: "si", days: NO_DAYS }))).includes(tr.t("parentAttendance.noDays")));
 
   const env = view.env;
