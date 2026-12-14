@@ -607,4 +607,242 @@ router.post('/:id/submit', requireRole('student'), async (req, res) => {
   }
 });
 
+// GET /api/quizzes/:id/results
+// Get results of students who completed a teacher's quiz
+
+router.get('/:id/results', requireRole('teacher'), async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        message: 'Invalid quiz ID.'
+      });
+    }
+
+    // Verify quiz ownership
+    const quiz = await Quiz.findOne({
+      _id: id,
+      createdBy: req.user.sub
+    }).select('title totalMarks classId');
+
+    if (!quiz) {
+      return res.status(404).json({
+        message: 'Quiz not found or access denied.'
+      });
+    }
+
+    // Retrieve student results
+    const results = await Result.find({
+      quizId: quiz._id
+    })
+      .populate({
+        path: 'studentId',
+        select: 'registrationNumber userId',
+        populate: {
+          path: 'userId',
+          select: 'name identifier'
+        }
+      })
+      .sort({ submittedAt: -1 })
+      .lean();
+
+    const formattedResults = results.map(result => {
+      const student = result.studentId;
+      const user = student?.userId;
+
+      return {
+        resultId: result._id,
+        studentId: student?._id,
+        studentName: user?.name || 'Unknown Student',
+        registrationNumber: student?.registrationNumber || '',
+        identifier: user?.identifier || '',
+        score: result.score,
+        totalMarks: result.totalMarks,
+        percentage: Number(
+          ((result.score / result.totalMarks) * 100).toFixed(2)
+        ),
+        attemptNumber: result.attemptNumber,
+        approvalStatus: result.approvalStatus,
+        submittedAt: result.submittedAt
+      };
+    });
+
+    return res.status(200).json({
+      quiz: {
+        id: quiz._id,
+        title: quiz.title,
+        totalMarks: quiz.totalMarks
+      },
+      count: formattedResults.length,
+      results: formattedResults
+    });
+
+  } catch (error) {
+    console.error('Teacher results error:', error);
+
+    return res.status(500).json({
+      message: 'Unable to retrieve quiz results.'
+    });
+  }
+});
+
+// PATCH /api/quizzes/results/:resultId/approve
+// Teacher approves a student's quiz result
+
+router.patch(
+  '/results/:resultId/approve',
+  requireRole('teacher'),
+  async (req, res) => {
+    try {
+      const { resultId } = req.params;
+
+      if (!mongoose.isValidObjectId(resultId)) {
+        return res.status(400).json({
+          message: 'Invalid result ID.'
+        });
+      }
+
+      const result = await Result.findById(resultId);
+
+      if (!result) {
+        return res.status(404).json({
+          message: 'Result not found.'
+        });
+      }
+
+      // Verify that this teacher owns the quiz
+      const quiz = await Quiz.findOne({
+        _id: result.quizId,
+        createdBy: req.user.sub
+      }).select('_id');
+
+      if (!quiz) {
+        return res.status(403).json({
+          message: 'You cannot approve this result.'
+        });
+      }
+
+      if (result.approvalStatus === 'approved') {
+        return res.status(200).json({
+          message: 'Result is already approved.',
+          approvalStatus: 'approved'
+        });
+      }
+
+      result.approvalStatus = 'approved';
+      result.approvedBy = req.user.sub;
+      result.approvedAt = new Date();
+
+      await result.save();
+
+      return res.status(200).json({
+        message: 'Student result approved successfully.',
+        result: {
+          id: result._id,
+          approvalStatus: result.approvalStatus,
+          approvedAt: result.approvedAt
+        }
+      });
+
+    } catch (error) {
+      console.error('Result approval error:', error);
+
+      return res.status(500).json({
+        message: 'Unable to approve result.'
+      });
+    }
+  }
+);
+
+// GET /api/quizzes/results/:resultId/review
+// Students can review answers only after teacher approval
+
+router.get(
+  '/results/:resultId/review',
+  requireRole('student'),
+  async (req, res) => {
+    try {
+      const { resultId } = req.params;
+
+      if (!mongoose.isValidObjectId(resultId)) {
+        return res.status(400).json({
+          message: 'Invalid result ID.'
+        });
+      }
+
+      const student = await Student.findOne({
+        userId: req.user.sub
+      }).select('_id');
+
+      if (!student) {
+        return res.status(404).json({
+          message: 'Student profile not found.'
+        });
+      }
+
+      const result = await Result.findOne({
+        _id: resultId,
+        studentId: student._id
+      }).lean();
+
+      if (!result) {
+        return res.status(404).json({
+          message: 'Result not found.'
+        });
+      }
+
+      // Check teacher approval
+      if (result.approvalStatus !== 'approved') {
+        return res.status(403).json({
+          message: 'Answer review is not yet permitted by your teacher.'
+        });
+      }
+
+      const quiz = await Quiz.findById(result.quizId)
+        .select('title questions totalMarks')
+        .lean();
+
+      if (!quiz) {
+        return res.status(404).json({
+          message: 'Quiz not found.'
+        });
+      }
+
+      const reviewAnswers = quiz.questions.map(question => {
+        const submitted = result.answers.find(
+          answer =>
+            answer.questionId.toString() === question._id.toString()
+        );
+
+        return {
+          questionId: question._id,
+          questionText: question.questionText,
+          options: question.options,
+          selectedAnswer: submitted?.selectedAnswer || '',
+          correctAnswer: question.correctAnswer,
+          isCorrect: submitted?.isCorrect || false,
+          marksAwarded: submitted?.marksAwarded || 0,
+          totalQuestionMarks: question.marks
+        };
+      });
+
+      return res.status(200).json({
+        quizTitle: quiz.title,
+        score: result.score,
+        totalMarks: result.totalMarks,
+        approvalStatus: result.approvalStatus,
+        answers: reviewAnswers
+      });
+
+    } catch (error) {
+      console.error('Student answer review error:', error);
+
+      return res.status(500).json({
+        message: 'Unable to retrieve answer review.'
+      });
+    }
+  }
+);
+
 module.exports = router;
