@@ -74,8 +74,7 @@ async function studentReport(studentId, query = {}) {
     .select('classId date status method note');
 
   const classIds = [...new Set(found.map(r => String(r.classId)))];
-  const classes = await Class.find({ _id: { $in: classIds } }).select('name subject');
-  const classFor = new Map(classes.map(c => [String(c._id), c]));
+  const classFor = await classesById(classIds);
 
   const records = found.map(r => {
     const cls = classFor.get(String(r.classId));
@@ -91,7 +90,20 @@ async function studentReport(studentId, query = {}) {
   // Newest first; on the same day, by class name
   }).sort((a, b) => b.date.localeCompare(a.date) || String(a.className || '').localeCompare(String(b.className || '')));
 
-  const perClass = classIds.map(id => {
+  const perClass = summarizeByClass(records, classIds, classFor);
+
+  return { from: range.from, to: range.to, summary: summarize(records), classes: perClass, records };
+}
+
+// Map of class id -> { name, subject } for the given ids
+async function classesById(classIds) {
+  const classes = await Class.find({ _id: { $in: classIds } }).select('name subject');
+  return new Map(classes.map(c => [String(c._id), c]));
+}
+
+// One summary per class, sorted by class name. records carry classId as a string.
+function summarizeByClass(records, classIds, classFor) {
+  return classIds.map(id => {
     const cls = classFor.get(id);
     return {
       classId: id,
@@ -100,8 +112,70 @@ async function studentReport(studentId, query = {}) {
       ...summarize(records.filter(r => r.classId === id))
     };
   }).sort((a, b) => String(a.className || '').localeCompare(String(b.className || '')));
-
-  return { from: range.from, to: range.to, summary: summarize(records), classes: perClass, records };
 }
 
-module.exports = { MAX_RANGE_DAYS, DEFAULT_RANGE_DAYS, countStatuses, summarize, readRange, studentReport };
+const MIN_STATS_MONTHS = 1;
+const MAX_STATS_MONTHS = 6;
+const DEFAULT_STATS_MONTHS = 3;
+
+// Reads ?months= as a whole number from 1 to 6 (default 3). Returns { months } or { error }.
+function readMonths(value) {
+  if (value === undefined) return { months: DEFAULT_STATS_MONTHS };
+  const text = typeof value === 'string' ? value.trim() : '';
+  const months = /^\d+$/.test(text) ? Number(text) : NaN;
+  if (!(months >= MIN_STATS_MONTHS && months <= MAX_STATS_MONTHS)) {
+    return { error: `Choose months from ${MIN_STATS_MONTHS} to ${MAX_STATS_MONTHS}.` };
+  }
+  return { months };
+}
+
+// The last `months` calendar months up to this one in Sri Lanka time, oldest first, as "YYYY-MM"
+function monthsUpTo(today, months) {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7)) - 1;
+  const list = [];
+  for (let back = months - 1; back >= 0; back -= 1) {
+    const date = new Date(Date.UTC(year, month - back, 1));
+    list.push(date.toISOString().slice(0, 7));
+  }
+  return list;
+}
+
+// One student's attendance statistics for the charts: from the first day of the month
+// `months - 1` months ago up to today (Sri Lanka time), with ?months=1..6 (default 3).
+// Returns { error } or { months, from, to, summary, monthly, classes }.
+// monthly has every month in the range, oldest first, even months with no records.
+async function studentStats(studentId, query = {}, { now = new Date() } = {}) {
+  const read = readMonths(query.months);
+  if (read.error) return { error: read.error };
+
+  const to = sriLankaDay(now);
+  const monthList = monthsUpTo(to, read.months);
+  const from = `${monthList[0]}-01`;
+
+  const found = await Attendance.find({ studentId, date: { $gte: from, $lte: to } })
+    .select('classId date status');
+  const records = found.map(r => ({ classId: String(r.classId), date: r.date, status: r.status }));
+
+  const classIds = [...new Set(records.map(r => r.classId))];
+  const classFor = await classesById(classIds);
+
+  const monthly = monthList.map(month => ({
+    month,
+    ...summarize(records.filter(r => r.date.startsWith(`${month}-`)))
+  }));
+
+  return {
+    months: read.months,
+    from,
+    to,
+    summary: summarize(records),
+    monthly,
+    classes: summarizeByClass(records, classIds, classFor)
+  };
+}
+
+module.exports = {
+  MAX_RANGE_DAYS, DEFAULT_RANGE_DAYS, MAX_STATS_MONTHS, DEFAULT_STATS_MONTHS,
+  countStatuses, summarize, readRange, readMonths, monthsUpTo, studentReport, studentStats
+};

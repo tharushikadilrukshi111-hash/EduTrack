@@ -135,7 +135,10 @@ test("profile screen shows the signed-in parent's own role", async () => {
   assert.match(text(tree), /Parent \/ Guardian/);
   assert.doesNotMatch(text(tree), /Administrator/);
   assert.ok(all(tree).some((n) => n.type === "Ionicons" && n.props.name === "people-outline"));
-  await all(tree).find((n) => n.props?.accessibilityLabel === "Log out").props.onPress();
+  all(tree).find((n) => n.props?.accessibilityLabel === "Log out").props.onPress();
+  const confirm = env.render(Profile, { user, onLogout: async () => { loggedOut += 1; } });
+  assert.equal(loggedOut, 0, "Log out asks first");
+  await all(confirm).find((n) => n.props?.accessibilityLabel === "Yes, log out").props.onPress();
   await tick();
   assert.equal(loggedOut, 1);
 });
@@ -349,10 +352,11 @@ test("parent home: pull to refresh reloads, and a failed refresh keeps the numbe
   assert.match(text(tree), /Server is busy/);
 });
 
-test("ParentAppArea: Home and Profile tabs through page state, keeping the chosen child", () => {
+test("ParentAppArea: Home, Attendance and Profile tabs through page state, keeping the chosen child", () => {
   const env = environment({ token: "parent-token" });
   const area = env.load("screens/parentApp/ParentAppArea.js");
-  assert.deepEqual(plain(area.PARENT_APP_PAGES), ["dashboard", "parentProfile"]);
+  assert.deepEqual(plain(area.PARENT_APP_PAGES), ["dashboard", "parentAttendance", "parentProfile"]);
+  assert.deepEqual(plain(area.PARENT_TABS.map((tab) => tab.icon)), ["home", "calendar", "person-circle"]);
   let page = "dashboard";
   const logOut = async () => {};
   const show = () => env.render(area.default, { page, user: PARENT, onNavigate: (next) => { page = next; }, onLogout: logOut });
@@ -360,22 +364,31 @@ test("ParentAppArea: Home and Profile tabs through page state, keeping the chose
 
   let tree = show();
   assert.deepEqual(tabs(tree).map((n) => [n.props.accessibilityLabel, n.props.accessibilityState.selected]),
-    [["Home", true], ["Profile", false]]);
+    [["Home", true], ["Attendance", false], ["Profile", false]]);
   const homeScreen = find(tree, "ParentHomeScreen");
   assert.equal(homeScreen.props.user, PARENT);
   homeScreen.props.onSelectChild("s2");
 
   tabs(tree)[1].props.onPress();
+  assert.equal(page, "parentAttendance");
+  tree = show();
+  const attendance = find(tree, "ParentAttendanceScreen");
+  assert.equal(attendance.props.selectedChildId, "s2", "the same child as on Home");
+  assert.equal(find(tree, "ParentHomeScreen"), undefined);
+  assert.equal(tabs(tree)[1].props.accessibilityState.selected, true);
+  attendance.props.onSelectChild("s1");
+
+  tabs(tree)[2].props.onPress();
   assert.equal(page, "parentProfile");
   tree = show();
   const profile = find(tree, "AdminProfileScreen");
   assert.equal(profile.props.user, PARENT);
   assert.equal(profile.props.onLogout, logOut);
-  assert.equal(tabs(tree)[1].props.accessibilityState.selected, true);
+  assert.equal(tabs(tree)[2].props.accessibilityState.selected, true);
 
   tabs(tree)[0].props.onPress();
   assert.equal(page, "dashboard");
-  assert.equal(find(show(), "ParentHomeScreen").props.selectedChildId, "s2", "same child after visiting Profile");
+  assert.equal(find(show(), "ParentHomeScreen").props.selectedChildId, "s1", "the child chosen on Attendance, also after Profile");
 });
 
 test("parent home switches to Sinhala text", async () => {

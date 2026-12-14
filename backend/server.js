@@ -13,6 +13,7 @@ const { router: studentActivationRoutes } = require('./routes/studentActivation'
 const qrRoutes = require('./routes/qr');
 const classRoutes = require('./routes/classes');
 const materialRoutes = require('./routes/materials');
+const quizRoutes = require('./routes/quizzes');
 const parentManageRoutes = require('./routes/parents');
 const parentRoutes = require('./routes/parent');
 const adminUserRoutes = require('./routes/adminUsers');
@@ -179,6 +180,7 @@ app.get(
 
 // User settings (language preference)
 app.use('/api/users', userRoutes);
+app.use('/api/profile', require('./routes/profile'));
 
 // Student registration and management (teacher only)
 app.use('/api/students', studentRoutes);
@@ -191,6 +193,9 @@ app.use('/api/qr', qrRoutes);
 // Class management and enrolment
 app.use('/api/classes', classRoutes);
 app.use('/api/attendance', require('./routes/attendance'));
+
+// Quiz management
+app.use('/api/quizzes', quizRoutes);
 
 // Learning materials upload and download
 app.use('/api/materials', materialRoutes);

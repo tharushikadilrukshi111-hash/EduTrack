@@ -22,7 +22,14 @@
     },
     "plugins": [
       "expo-secure-store",
-      ["expo-image-picker", { "cameraPermission": false, "microphonePermission": false }]
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "EduTrack needs access to your photos so you can choose a profile photo.",
+          "cameraPermission": "EduTrack needs access to your camera so you can take a profile photo.",
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }

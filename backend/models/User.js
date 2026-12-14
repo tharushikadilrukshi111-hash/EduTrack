@@ -32,6 +32,13 @@ const userSchema = new mongoose.Schema(
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address']
     },
 
+    // Optional contact number, same rule as Student.phone (set from /api/profile)
+    phone: {
+      type: String,
+      trim: true,
+      match: [/^\+?[0-9]{7,15}$/, 'Please provide a valid phone number']
+    },
+
        passwordHash: {
       type: String,
       required: [true, 'Password hash is required']

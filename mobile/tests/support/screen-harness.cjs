@@ -16,7 +16,7 @@ const API_URL = "http://test.invalid";
 // Hook-free wrappers are rendered so their text and buttons can be checked.
 // PasswordInput has one useState; it always renders in the same order, so its slot is stable.
 const EXPANDED = ["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "AdminButton",
-  "PasswordInput", "AdminTabBar", "AdminAvatar", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard",
+  "PasswordInput", "AdminTabBar", "AdminAvatar", "AvatarPhoto", "ProfileSettings", "RoleBadge", "StatusBadge", "AdminHeader", "AdminNotice", "TemporaryPasswordBox", "HeroCard",
   "RoleChart", "MonthlyChart", "ActiveChart", "ChartCard", "EmptyNote", "ChartsSkeleton"];
 
 // Test passwords are built, never written out, so secret scanners do not flag them
@@ -35,6 +35,48 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
   // Share.share and a web clipboard are recorded, so copy buttons can be checked
   let shareResult = async () => ({ action: "sharedAction" });
   let navigator;
+  // expo-image-picker stand-in: permissions granted and the picker cancelled unless a test says otherwise
+  const pickerCalls = [];
+  let pickerSetup = {};
+  const pickerStep = (name, fallback) => async (...args) => {
+    pickerCalls.push([name, ...args]);
+    return name in pickerSetup ? pickerSetup[name](...args) : fallback;
+  };
+  const picker = {
+    requestCameraPermissionsAsync: pickerStep("requestCameraPermissionsAsync", { granted: true, status: "granted" }),
+    requestMediaLibraryPermissionsAsync: pickerStep("requestMediaLibraryPermissionsAsync", { granted: true, status: "granted" }),
+    launchCameraAsync: pickerStep("launchCameraAsync", { canceled: true, assets: null }),
+    launchImageLibraryAsync: pickerStep("launchImageLibraryAsync", { canceled: true, assets: null }),
+  };
+  // expo-file-system/legacy stand-in: uploadAsync is recorded in uploads (and in requests),
+  // and answered by the same respond() as fetch, turned into { status, body text }
+  // downloadAsync is recorded in downloads and answered by respond() too; like the real one
+  // it saves the reply as a file even for an error status. files holds the cache, deleted the removals.
+  const uploads = [], downloads = [], deleted = [], files = new Set();
+  const fileSystem = {
+    cacheDirectory: "file:///cache/",
+    FileSystemUploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
+    async downloadAsync(url, fileUri, options = {}) {
+      downloads.push({ url, fileUri, options });
+      const answer = await respond(url, { method: "GET", headers: options.headers });
+      files.add(fileUri);
+      return { uri: fileUri, status: answer.status, headers: {} };
+    },
+    async readDirectoryAsync(folder) {
+      return [...files].filter((uri) => uri.startsWith(folder)).map((uri) => uri.slice(folder.length));
+    },
+    async deleteAsync(uri) {
+      deleted.push(uri);
+      files.delete(uri);
+    },
+    async uploadAsync(url, fileUri, options) {
+      uploads.push({ url, fileUri, options });
+      requests.push({ url, options: { method: options.httpMethod, headers: options.headers, fileUri } });
+      const answer = await respond(url, { method: options.httpMethod });
+      const bodyText = await answer.json().then((data) => JSON.stringify(data), () => "<html>Server error</html>");
+      return { status: answer.status, headers: {}, body: bodyText };
+    },
+  };
   let cursor = 0, pending = [], locale = "en", token = startToken;
   let respond = () => reply(200, {});
   const React = {
@@ -74,9 +116,13 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     Alert: { alert: (...args) => alerts.push(args) },
     Share: { share: (content) => { shares.push(content); return shareResult(content); } },
   }, { get: (object, key) => key in object ? object[key] : key });
+  // setLanguage switches the fake locale at once, like the real one; languageCalls records it
+  const languageCalls = [];
+  let languageSaved = true;
   const language = {
     useLanguage: () => ({
       language: locale,
+      setLanguage: async (code) => { languageCalls.push(code); locale = code; return languageSaved; },
       t: (key, params) => load("localization/i18n.js").createI18n(locale).t(key, params),
     }),
   };
@@ -90,6 +136,7 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
       module, exports: module.exports,
       process: { env: { EXPO_PUBLIC_API_URL: API_URL } },
       navigator,
+      FormData: FakeFormData,
       fetch: async (url, options) => { requests.push({ url, options }); return respond(url, options); },
       require(name) {
         if (name === "react") return React;
@@ -99,7 +146,10 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
         if (name.endsWith("/context/LanguageContext")) return language;
         if (name === "expo-font") return { useFonts: () => [false, null] };
         if (name.endsWith(".ttf")) return name;
+        if (name.endsWith(".json")) return JSON.parse(fs.readFileSync(path.resolve(path.dirname(file), name), "utf8"));
         if (name === "expo-secure-store") return { getItemAsync: async () => token };
+        if (name === "expo-image-picker") return picker;
+        if (name === "expo-file-system/legacy") return fileSystem;
         return name.startsWith(".") ? load(path.resolve(path.dirname(file), `${name}.js`)) : require(resolve(name));
       },
     }, { filename: file });
@@ -111,6 +161,11 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
     // Call before load(): the web clipboard a screen sees
     setNavigator: (value) => { navigator = value; },
     setShareResult: (fn) => { shareResult = fn; },
+    pickerCalls, uploads, downloads, deleted, files, languageCalls,
+    // false: the phone could not keep the chosen language (setLanguage answers false)
+    setLanguageSaved: (value) => { languageSaved = value; },
+    // e.g. setPicker({ launchImageLibraryAsync: () => ({ canceled: false, assets: [asset] }) })
+    setPicker: (setup) => { pickerSetup = setup; },
     setToken: (value) => { token = value; },
     setLocale: (value) => { locale = value; },
     respond: (fn) => { respond = fn; },
@@ -121,6 +176,12 @@ function environment({ token: startToken = "admin-token", expanded = [] } = {}) 
       return tree;
     },
   };
+}
+
+// FormData stand-in that keeps what was appended, so uploads can be checked
+class FakeFormData {
+  constructor() { this.parts = []; }
+  append(...args) { this.parts.push(args); }
 }
 
 function deferred() {

@@ -648,7 +648,7 @@ function AppContent() {
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-       {user?.role === "teacher" &&
+        {user?.role === "teacher" &&
 role === "teacher" &&
 [
   "studentList",
@@ -662,17 +662,10 @@ role === "teacher" &&
   <View style={styles.materialsScreen}>
 
     {page === "studentList" && (
-      <>
-        <Button
-          title={t("dashboard.back")}
-          light
-          onPress={() => setPage("dashboard")}
-        />
-
-        <StudentListScreen
-          onAddStudent={() => setPage("addStudent")}
-        />
-      </>
+      <StudentListScreen
+        onBack={() => setPage("dashboard")}
+        onAddStudent={() => setPage("addStudent")}
+      />
     )}
 
     {page === "addStudent" && (
@@ -682,17 +675,10 @@ role === "teacher" &&
     )}
 
     {page === "classList" && (
-      <>
-        <Button
-          title={t("dashboard.back")}
-          light
-          onPress={() => setPage("dashboard")}
-        />
-
-        <ClassListScreen
-          onAddClass={() => setPage("addClass")}
-        />
-      </>
+      <ClassListScreen
+        onBack={() => setPage("dashboard")}
+        onAddClass={() => setPage("addClass")}
+      />
     )}
 
     {page === "addClass" && (
@@ -725,9 +711,9 @@ role === "teacher" &&
 
   </View>
 ) : user?.role === "admin" && role === "admin" && ADMIN_PAGES.includes(page) ? (
-          <AdminArea page={page} user={user} onNavigate={setPage} onLogout={logOut} />
+          <AdminArea page={page} user={user} onNavigate={setPage} onLogout={logOut} onUserUpdated={(changes) => setUser((current) => ({ ...current, ...changes }))} />
         ) : user?.role === "parent" && role === "parent" && PARENT_APP_PAGES.includes(page) ? (
-          <ParentAppArea page={page} user={user} onNavigate={setPage} onLogout={logOut} />
+          <ParentAppArea page={page} user={user} onNavigate={setPage} onLogout={logOut} onUserUpdated={(changes) => setUser((current) => ({ ...current, ...changes }))} />
         ) : studentId && ["dashboard", "myClasses", "studentProgress", "studentProfile"].includes(page) ? (
           <StudentDashboard
             student={user}
@@ -1113,6 +1099,7 @@ role === "teacher" &&
 
                 </View>
               )}
+
           </ScrollView>
         )}
       </KeyboardAvoidingView>
