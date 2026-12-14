@@ -126,6 +126,23 @@ ExpectStatus "22. teacher cannot use the student view" 403 { Call Get "/api/atte
 ExpectStatus "23. student cannot use the parent view" 403 { Call Get "/api/parent/children/$($s1.id)/attendance" $sh $null }
 ExpectStatus "24. no token rejected" 401 { Call Get $classPath @{} $null }
 
+# --- Parent attendance statistics (EDU-105): s1 was present yesterday and today
+$statsPath = "/api/parent/children/$($s1.id)/attendance/stats"
+$thisMonth = $now.ToString("yyyy-MM")
+$stats = Call Get $statsPath $ph $null
+$statsClass = @($stats.classes)[0]
+Check "25. stats: 3 months by default, up to today, overall 2 present (100%)" ($stats.months -eq 3 -and $stats.to -eq $today -and $stats.from -eq ($now.AddMonths(-2).ToString("yyyy-MM") + "-01") -and $stats.summary.total -eq 2 -and $stats.summary.present -eq 2 -and $stats.summary.percentage -eq 100)
+Check "26. stats: one entry per month, oldest first, ending with this month" (@($stats.monthly).Count -eq 3 -and @($stats.monthly)[2].month -eq $thisMonth -and @($stats.monthly)[0].month -eq $now.AddMonths(-2).ToString("yyyy-MM"))
+Check "27. stats: one class with its name, counts and percentage" (@($stats.classes).Count -eq 1 -and $statsClass.className -eq $cls.name -and $statsClass.total -eq 2 -and $statsClass.percentage -eq 100)
+$six = Call Get "$statsPath`?months=6" $ph $null
+$one = Call Get "$statsPath`?months=1" $ph $null
+Check "28. stats: ?months=6 lists 6 months and ?months=1 lists only this month" (@($six.monthly).Count -eq 6 -and $six.summary.total -eq 2 -and @($one.monthly).Count -eq 1 -and @($one.monthly)[0].month -eq $thisMonth -and $one.from -eq "$thisMonth-01")
+ExpectStatus "29. stats: months=0 is refused" 400 { Call Get "$statsPath`?months=0" $ph $null }
+ExpectStatus "30. stats: months=7 is refused" 400 { Call Get "$statsPath`?months=7" $ph $null }
+ExpectStatus "31. stats: parent cannot see a child who is not theirs" 403 { Call Get "/api/parent/children/$($s2.id)/attendance/stats" $ph $null }
+ExpectStatus "32. stats: student cannot use the parent stats" 403 { Call Get $statsPath $sh $null }
+ExpectStatus "33. stats: no token rejected" 401 { Call Get $statsPath @{} $null }
+
 # Test accounts, the class and its records stay in the database, like in the other scripts
 
 ""
