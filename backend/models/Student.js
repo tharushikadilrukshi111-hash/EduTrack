@@ -34,6 +34,8 @@ const studentSchema = new mongoose.Schema(
   match: [/^\+?[0-9]{7,15}$/, 'Please provide a valid phone number']
 },
 
+    profilePhoto: { type: Buffer, select: false },
+
     parentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

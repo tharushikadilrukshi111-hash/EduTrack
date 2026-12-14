@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { stripTypeScriptTypes } = require("node:module");
 const root = path.resolve(__dirname, "..");
 const resolve = (name) => require.resolve(name, { paths: [root] });
 const babel = require(resolve("@babel/core"));
@@ -13,8 +14,11 @@ const tick = () => new Promise((done) => setImmediate(done));
 function environment(fileSystem) {
   const slots = [], effects = [], requests = [], writes = [], deletes = [], alerts = [];
   let token = null, readError = false, deleteError = false;
+  let pickedPhoto = { canceled: true };
+  let photoFileSize = 1024;
   let hardwareBack = null;
   let cursor = 0, pending = [], locale = "en", savingResult = true;
+  let profileRendered = false;
   let onboardingStatus = "complete", savedLanguage = null;
   let retryOnboarding = async () => {};
   let save = async () => savingResult;
@@ -23,7 +27,14 @@ function environment(fileSystem) {
     Fragment: "Fragment",
     createElement: (type, props, ...children) => {
       const merged = { ...props, ...(children.length ? { children } : {}) };
-      if (["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "StudentDashboard", "StudentTextAction", "PasswordInput", "RoleCards"].includes(type.name)) return type(merged);
+      if (type.name === "StudentProfileScreen") {
+        profileRendered = true;
+        const caller = cursor;
+        cursor = 3000;
+        try { return type(merged); }
+        finally { cursor = caller; }
+      }
+      if (["LocalizedText", "LocalizedTextInput", "SinhalaText", "SinhalaTextInput", "StudentDashboard", "StudentTextAction", "Action", "Detail", "PasswordInput", "RoleCards"].includes(type.name)) return type(merged);
       return { type, props: merged };
     },
     createContext: (value) => ({ value, Provider: "Provider" }),
@@ -80,6 +91,10 @@ function environment(fileSystem) {
       },
     }),
   };
+  async function send(url, options) {
+    requests.push({ url, options });
+    return typeof response === "function" ? response(url, options) : response;
+  }
   function load(file) {
     file = path.resolve(root, file);
     if (cache[file]) return cache[file].exports;
@@ -87,17 +102,29 @@ function environment(fileSystem) {
     const { code } = babel.transformSync(fs.readFileSync(file, "utf8"), { plugins, configFile: false, babelrc: false });
     vm.runInNewContext(code, {
       module, exports: module.exports, AbortController, setTimeout, clearTimeout,
+      FormData: class { append(...entry) { this.entry = entry; } },
       process: { env: { EXPO_PUBLIC_API_URL: "http://test.invalid" } },
-      fetch: async (url, options) => {
-        requests.push({ url, options });
-        return typeof response === "function" ? response(url, options) : response;
-      },
+      fetch: send,
       require(name) {
         if (name === "react") return React;
         if (name === "react-native") return native;
         if (name === "@expo/vector-icons/Ionicons") return "Ionicons";
+        if (name === "@expo/vector-icons") return { Ionicons: "Ionicons" };
+        if (name === "expo-image-picker") return { launchImageLibraryAsync: async () => pickedPhoto };
         if (name === "react-native-safe-area-context") return { SafeAreaProvider: "SafeAreaProvider", SafeAreaView: "SafeAreaView" };
-        if (name === "expo-file-system" && fileSystem) return fileSystem;
+        if (name === "expo-file-system") return fileSystem ?? {
+          File: class {
+            constructor(uri) {
+              this.uri = uri;
+              this.name = uri.split("/").at(-1);
+              this.type = "image/png";
+              this.size = photoFileSize;
+              this.exists = photoFileSize > 0;
+            }
+            async bytes() { return Uint8Array.of(137, 80, 78, 71); }
+          },
+        };
+        if (name === "expo/fetch") return { fetch: send };
         if (name === "expo-file-system/legacy") return fileSystem ?? {};
         if (name === "expo-document-picker") {
           return {
@@ -128,11 +155,17 @@ function environment(fileSystem) {
       onboardingStatus = status; savedLanguage = saved; retryOnboarding = retry;
     },
     setResponse: (value) => { response = value; },
+    setPickedPhoto: (value) => { pickedPhoto = value; },
+    setPhotoFileSize: (size) => { photoFileSize = size; },
     hardwareBack: () => hardwareBack?.(),
     render(Component, startSlot = 0) {
-      cursor = startSlot; pending = [];
+      cursor = startSlot; pending = []; profileRendered = false;
       const tree = Component();
       pending.forEach((effect) => effects.push(effect()));
+      if (cursor < 3000 && !profileRendered && slots.length > 3000) {
+        slots.slice(3000).forEach(slot => slot?.cleanup?.());
+        slots.length = 3000;
+      }
       return tree;
     },
     unmount() { effects.forEach((cleanup) => cleanup?.()); },
@@ -449,7 +482,7 @@ test("both dashboards translate immediately without navigation, logout, or extra
         : ["dashboard.teacher", "dashboard.loginSuccessful", "dashboard.comingSoon"];
       for (const key of keys) assert.ok(text(tree).includes(tr.t(key)));
       assert.ok(text(tree).includes(tr.t("dashboard.welcome", { name: user.name })));
-      assert.equal(all(tree).some((n) => n.type.name === "LanguageSettings"), role === "teacher");
+      assert.equal(all(tree).some((n) => n.type.name === "LanguageSettings"), true);
       assert.equal(all(tree).some((n) => n.type.name === "LanguageSwitcher"), false);
       if (role === "teacher") assert.ok(button(tree, tr.t("dashboard.logout")));
       const hasTeacherAction = all(tree).some((n) => n.props.title === tr.t("dashboard.loadTeacherData"));
@@ -576,7 +609,7 @@ test("logout failure and Teacher session-read errors translate without losing th
   assert.ok(text(env.render(AppContent)).includes(tr.t("dashboard.teacher")));
 });
 
-test("Student Home tabs show localized destinations and upcoming features without extra requests", async () => {
+test("Student tabs localize destinations and fetch profile only when opened", async () => {
   const env = environment(), { AppContent, user } = await authenticatedDashboard(env, "student");
   const count = env.requests.length;
   const tab = (tree, label) => {
@@ -593,26 +626,149 @@ test("Student Home tabs show localized destinations and upcoming features withou
   tree = env.render(AppContent);
   assert.equal(tab(tree, "Progress").props.accessibilityState.selected, true);
   assert.match(text(tree), /Quiz activity and scores are coming soon/);
+  env.setResponse({ ok: true, json: async () => ({
+    name: user.name, role: "student", registrationNumber: "EDU-2026-0001",
+  }) });
   tab(tree, "Profile").props.onPress();
   env.setLocale("si");
+  env.render(AppContent); await tick();
   tree = env.render(AppContent);
   const tr = env.load("localization/i18n.js").createI18n("si");
   const t = (key) => tr.t(key);
   assert.equal(tab(tree, t("studentHome.profile")).props.accessibilityState.selected, true);
-  assert.ok(text(tree).includes(t("studentHome.profileDescription")));
+  assert.ok(text(tree).includes(t("studentProfile.personal")));
   assert.ok(text(tree).includes(user.name));
   assert.equal(env.hardwareBack(), true);
   tree = env.render(AppContent);
   assert.equal(tab(tree, t("studentHome.home")).props.accessibilityState.selected, true);
   assert.ok(text(tree).includes(t("studentHome.continueLearning")));
-  assert.equal(env.requests.length, count);
+  assert.equal(env.requests.length, count + 1);
   tab(tree, t("studentHome.classes")).props.onPress();
   tree = env.render(AppContent);
   assert.equal(tab(tree, t("studentHome.classes")).props.accessibilityState.selected, true);
   env.unmount();
 });
 
-test("Student tabs omit language buttons and keep a compact Language entry in Profile", async () => {
+test("Student profile edits permitted fields and only displays a saved photo after server confirmation", async () => {
+  const env = environment();
+  const Profile = env.load("components/StudentProfileScreen.js").default;
+  const initial = { name: "Anjali Silva", role: "student", registrationNumber: "EDU-1", status: "active" };
+  const acceptedPhoto = "data:image/jpeg;base64,c2F2ZWQ=";
+  const asset = { uri: "file:///preview.png", mimeType: "image/png", fileSize: 1024 };
+  let acceptedName;
+  env.setToken("test-session");
+  env.setResponse({ ok: true, json: async () => initial });
+  const render = () => env.render(() => Profile({ onNameChange: name => { acceptedName = name; } }));
+  assert.match(text(render()), /Loading your profile/);
+  await tick();
+  let tree = render();
+  assert.match(text(tree), /AS.*Anjali Silva.*Active.*EDU-1/);
+  assert.doesNotMatch(text(tree), /Email address|Phone number|QR Card|Learning Materials|Language/);
+
+  button(tree, "Edit profile").props.onPress();
+  const input = label => all(render()).find(node => node.type === "TextInput" && node.props.accessibilityLabel === label);
+  assert.equal(all(render()).filter(node => node.type === "TextInput").length, 2);
+  input("Full name").props.onChangeText(" ");
+  button(render(), "Save changes").props.onPress();
+  assert.match(text(render()), /Enter a full name/);
+  input("Full name").props.onChangeText("Anjali Perera");
+  input("Phone number (optional)").props.onChangeText("123");
+  button(render(), "Save changes").props.onPress();
+  assert.match(text(render()), /Enter 7–15 digits/);
+  assert.equal(env.requests.length, 1);
+  button(render(), "Cancel").props.onPress();
+  assert.match(text(render()), /Anjali Silva/);
+  button(render(), "Edit profile").props.onPress();
+  input("Full name").props.onChangeText(" Anjali Perera ");
+  input("Phone number (optional)").props.onChangeText("+94770000000");
+  const updated = { ...initial, name: "Anjali Perera", phone: "+94770000000" };
+  env.setResponse({ ok: true, json: async () => updated });
+  button(render(), "Save changes").props.onPress();
+  await tick();
+  assert.deepEqual(JSON.parse(env.requests[1].options.body), { name: updated.name, phone: updated.phone });
+  assert.match(text(render()), /Profile changes saved/);
+  assert.equal(acceptedName, updated.name);
+
+  env.setPickedPhoto({ canceled: false, assets: [{ ...asset, mimeType: "image/gif" }] });
+  button(render(), "Edit profile photo").props.onPress();
+  button(render(), "Choose from gallery").props.onPress();
+  await tick();
+  assert.match(text(render()), /Choose a valid JPEG/);
+  env.setPickedPhoto({ canceled: false, assets: [asset] });
+  button(render(), "Choose from gallery").props.onPress();
+  await tick();
+  const displayedPhoto = () => all(render()).find(node => node.type === "Image")?.props.source.uri;
+  assert.equal(displayedPhoto(), asset.uri);
+  assert.doesNotMatch(text(render()), /Profile photo saved/);
+  env.setResponse({ ok: false, status: 500, json: async () => ({ code: "requestFailed" }) });
+  button(render(), "Save photo").props.onPress();
+  await tick();
+  assert.match(text(render()), /couldn’t save the photo right now/);
+  assert.equal(displayedPhoto(), asset.uri);
+  env.setResponse({ ok: true, json: async () => ({ ...updated, photo: acceptedPhoto }) });
+  button(render(), "Save photo").props.onPress();
+  await tick();
+  assert.equal(displayedPhoto(), acceptedPhoto);
+  assert.match(text(render()), /Profile photo saved/);
+  assert.equal(env.requests[3].options.body.entry[0], "photo");
+  assert.equal(typeof env.requests[3].options.body.entry[1].bytes, "function");
+  assert.equal(env.requests[3].options.headers["Content-Type"], undefined);
+  env.setResponse({ ok: true, json: async () => ({ ...updated, photo: null }) });
+  button(render(), "Edit profile photo").props.onPress();
+  button(render(), "Remove photo").props.onPress();
+  await tick();
+  assert.equal(displayedPhoto(), undefined);
+  assert.equal(env.requests[4].options.method, "DELETE");
+  env.unmount();
+});
+
+test("Student photo sends an Expo-compatible file part and reports upload failures", async () => {
+  const env = environment();
+  const { uploadStudentPhoto, MAX_PHOTO_BYTES } = env.load("api/studentProfile.js");
+  const profile = { name: "Anjali Silva", role: "student", registrationNumber: "EDU-1", photo: null };
+  const asset = { uri: "file:///gallery-cache.png", mimeType: "image/png" };
+  env.setToken("test-session");
+
+  // Use the installed SDK serializer so a React Native URI descriptor reproduces the original failure.
+  const source = fs.readFileSync(path.join(root, "node_modules/expo/src/winter/fetch/convertFormData.ts"), "utf8");
+  const { code } = babel.transformSync(stripTypeScriptTypes(source), {
+    plugins: [resolve("@babel/plugin-transform-modules-commonjs")], configFile: false, babelrc: false,
+  });
+  const module = { exports: {} };
+  vm.runInNewContext(code, { exports: module.exports, TextEncoder, Blob, require: () => ({}) });
+  const { convertFormDataAsync } = module.exports;
+  await assert.rejects(convertFormDataAsync({ entries: () => [["photo", asset]] }, "test-boundary"),
+    /Unsupported FormDataPart implementation/);
+
+  env.setResponse(async (url, { method, headers, body, signal }) => {
+    assert.equal(url, "http://test.invalid/api/student/profile/photo");
+    assert.equal(method, "PUT");
+    assert.equal(headers.Authorization, "Bearer test-session");
+    assert.equal(headers["Content-Type"], undefined);
+    assert.equal(signal.aborted, false);
+    const multipart = await convertFormDataAsync({ entries: () => [body.entry] }, "test-boundary");
+    const encoded = Buffer.from(multipart.body);
+    assert.match(encoded.toString("latin1"), /name="photo"; filename="gallery-cache.png"\r\ncontent-type: image\/png/);
+    assert.ok(encoded.includes(Buffer.from([137, 80, 78, 71])));
+    return { ok: true, json: async () => profile };
+  });
+  await assert.rejects(uploadStudentPhoto(asset, new AbortController().signal), /photoUnconfirmed/);
+
+  env.setResponse(() => { throw new TypeError("Network request failed"); });
+  await assert.rejects(uploadStudentPhoto(asset), /photoConnection/);
+  env.setResponse({ ok: false, status: 413, json: async () => { throw new Error("HTML"); } });
+  await assert.rejects(uploadStudentPhoto(asset), /photoTooLarge/);
+  env.setResponse({ ok: false, status: 404, json: async () => null });
+  await assert.rejects(uploadStudentPhoto(asset), /photoEndpoint/);
+  const sent = env.requests.length;
+  env.setPhotoFileSize(0);
+  await assert.rejects(uploadStudentPhoto(asset), /photoUnreadable/);
+  env.setPhotoFileSize(MAX_PHOTO_BYTES + 1);
+  await assert.rejects(uploadStudentPhoto(asset), /photoTooLarge/);
+  assert.equal(env.requests.length, sent);
+});
+
+test("Student Home opens the language modal and Profile stays personal", async () => {
   const env = environment(), { AppContent, user } = await authenticatedDashboard(env, "student");
   const Switcher = env.load("components/LanguageSwitcher.js").default;
   const Settings = env.load("components/LanguageSettings.js").default;
@@ -630,7 +786,8 @@ test("Student tabs omit language buttons and keep a compact Language entry in Pr
     button(env.render(AppContent), label).props.onPress();
     const tree = env.render(AppContent);
     const safeArea = all(tree).find((node) => node.props.edges?.includes("top"));
-    const [scroll, tabs] = safeArea.props.children;
+    const [contentView, tabs] = safeArea.props.children;
+    const scroll = all(contentView).find(node => node.type === "ScrollView");
     assert.equal(scroll.type, "ScrollView");
     assert.equal(scroll.props.style.flex, 1);
     assert.equal(tabs.props.accessibilityRole, "tablist");
@@ -639,15 +796,14 @@ test("Student tabs omit language buttons and keep a compact Language entry in Pr
     const content = classes ? Classes(classes.props) : scroll;
     assert.ok(text(content).includes(tr.t(title, { name: user.name })));
     assert.equal(all(content).filter((node) => node.type === Switcher).length, 0);
-    assert.equal(all(content).filter((node) => node.type === Settings).length, tab === "profile" ? 1 : 0);
+    assert.equal(all(content).filter((node) => node.type === Settings).length, tab === "home" ? 1 : 0);
   }
   env.unmount();
 });
 
-test("Language settings immediately translate Profile and Teacher dashboard without changing the session", async () => {
+test("Language settings immediately translate Student Home and Teacher dashboard without changing the session", async () => {
   for (const role of ["student", "teacher"]) {
     const env = environment(), { AppContent, user } = await authenticatedDashboard(env, role);
-    if (role === "student") button(env.render(AppContent), "Profile").props.onPress();
     const Settings = env.load("components/LanguageSettings.js").default;
     const Switcher = env.load("components/LanguageSwitcher.js").default;
     assert.ok(all(env.render(AppContent)).some((node) => node.type === Settings));
@@ -661,7 +817,7 @@ test("Language settings immediately translate Profile and Teacher dashboard with
     const save = button(options(), "සිංහල").props.onPress();
     const tr = env.load("localization/i18n.js").createI18n("si");
     const tree = env.render(AppContent);
-    assert.ok(text(tree).includes(tr.t(role === "student" ? "studentHome.profile" : "dashboard.teacher")));
+    assert.ok(text(tree).includes(tr.t(role === "student" ? "dashboard.welcome" : "dashboard.teacher", { name: user.name })));
     assert.ok(text(tree).includes(user.name));
     assert.equal(button(options(), "සිංහල").props.accessibilityState.selected, true);
     assert.equal(env.deletes.length, 0);
@@ -681,6 +837,7 @@ test("Language settings immediately translate Profile and Teacher dashboard with
       assert.ok(all(env.render(AppContent)).some((node) => node.type === ManageMaterials));
       all(env.render(AppContent)).find((node) => node.type === ManageMaterials).props.onBack();
     }
+    if (role === "student") button(env.render(AppContent), tr.t("studentHome.profile")).props.onPress();
     await button(env.render(AppContent), tr.t("dashboard.logout")).props.onPress();
     assert.deepEqual(env.deletes, ["edutrack_token"]);
     assert.ok(text(env.render(AppContent)).includes(tr.t("welcome.heading")));
@@ -714,12 +871,13 @@ test("Student tabs go back to Home and only Profile offers logout", async () => 
     assert.equal(env.deletes.length, 0);
   }
 
-  button(tree, tr.t("studentHome.profile")).props.onPress();
-  tree = env.render(AppContent);
   button(tree, tr.t("student.myQRCard")).props.onPress();
   const QR = env.load("components/StudentQRCardScreen.js").default;
   const qrScreen = all(env.render(AppContent)).find((node) => node.type === QR);
-  button(QR(qrScreen.props), tr.t("studentHome.profile")).props.onPress();
+  button(QR(qrScreen.props), back).props.onPress();
+  tree = env.render(AppContent);
+  assert.equal(button(tree, home).props.accessibilityState.selected, true);
+  button(tree, tr.t("studentHome.profile")).props.onPress();
   tree = env.render(AppContent);
   assert.equal(button(tree, tr.t("studentHome.profile")).props.accessibilityState.selected, true);
   assert.equal(env.deletes.length, 0);
