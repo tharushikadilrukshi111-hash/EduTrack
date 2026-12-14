@@ -12,6 +12,7 @@ import {
   LocalizedTextInput,
 } from "./components/LocalizedTypography";
 import StudentDashboard from "./components/StudentDashboard";
+import StudentQuizScreen from "./components/StudentQuizScreen";
 import MyClassesScreen from "./components/MyClassesScreen";
 import { fetchStudentClasses, isValidClassList } from "./api/studentClasses";
 import { fetchStudentMaterials } from "./api/studentMaterials";
@@ -248,7 +249,7 @@ function AppContent() {
       return () => subscription.remove();
     }
     if (
-      !["myClasses", "studentQRCard", "learningMaterials", "studentProgress", "studentProfile"].includes(page) ||
+      !["myClasses", "myQuizzes", "studentQRCard", "learningMaterials", "studentProgress", "studentProfile"].includes(page) ||
       role !== "student" ||
       user?.role !== "student"
     )
@@ -714,14 +715,17 @@ role === "teacher" &&
           <AdminArea page={page} user={user} onNavigate={setPage} onLogout={logOut} onUserUpdated={(changes) => setUser((current) => ({ ...current, ...changes }))} />
         ) : user?.role === "parent" && role === "parent" && PARENT_APP_PAGES.includes(page) ? (
           <ParentAppArea page={page} user={user} onNavigate={setPage} onLogout={logOut} onUserUpdated={(changes) => setUser((current) => ({ ...current, ...changes }))} />
-        ) : studentId && ["dashboard", "myClasses", "studentProgress", "studentProfile"].includes(page) ? (
+
+        ) : studentId && ["dashboard", "myClasses", "myQuizzes", "studentProgress", "studentProfile"].includes(page) ? (
           <StudentDashboard
             student={user}
             page={page}
             onNavigate={openStudentPage}
             onBack={goBackFromStudentPage}
             onLogout={logOut}
-            onNameChange={(name) => setUser(current => current?.id === user.id ? { ...current, name } : current)}
+            onNameChange={(name) =>
+              setUser(current => current?.id === user.id ? { ...current, name } : current)
+            }
             onMyClasses={() => openStudentPage("myClasses")}
             onMyQRCard={() => openStudentPage("studentQRCard")}
             onLearningMaterials={() => openStudentPage("learningMaterials")}
@@ -733,8 +737,15 @@ role === "teacher" &&
                 onSelectClass={selectStudentClass}
               />
             )}
+
+            {page === "myQuizzes" && (
+              <StudentQuizScreen
+                onBack={goBackFromStudentPage}
+              />
+            )}
           </StudentDashboard>
         ) : showLearningMaterials ? (
+
           <View style={styles.materialsScreen}>
               <LearningMaterialsScreen
                 key={selectedClass?.id || "unselected"}

@@ -10,6 +10,7 @@ import StudentTextAction from "./StudentTextAction";
 const tabs = [
   { page: "dashboard", label: "home", icon: "⌂" },
   { page: "myClasses", label: "classes", icon: "▤" },
+  { page: "myQuizzes", label: "quizzes", icon: "✓" },
   { page: "studentProgress", label: "progress", icon: "▥" },
   { page: "studentProfile", label: "profile", icon: "○" },
 ];
@@ -67,7 +68,11 @@ export default function StudentDashboard({
               </View>
               <View style={styles.section}>
                 <LocalizedText accessibilityRole="header" style={styles.sectionTitle}>{t("studentHome.continueLearning")}</LocalizedText>
-                {[["materials.title", onLearningMaterials], ["student.myQRCard", onMyQRCard]].map(([label, action]) => (
+                {[
+                    ["materials.title", onLearningMaterials],
+                    ["student.myQRCard", onMyQRCard],
+                    ["studentHome.quizzes", () => onNavigate("myQuizzes")],
+                  ].map(([label, action]) => (
                   <TouchableOpacity key={label} style={[styles.card, styles.action]} onPress={action}
                     accessibilityRole="button" accessibilityLabel={t(label)}>
                     <LocalizedText style={styles.actionTitle}>{t(label)}</LocalizedText>
@@ -78,6 +83,7 @@ export default function StudentDashboard({
             </>
           )}
           {page === "myClasses" && children}
+          {page === "myQuizzes" && children}
           {page === "studentProgress" && (
             <View style={styles.section}>
               <LocalizedText accessibilityRole="header" style={styles.title}>{t("studentHome.learningProgress")}</LocalizedText>
