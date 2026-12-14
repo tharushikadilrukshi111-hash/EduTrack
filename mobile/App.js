@@ -48,6 +48,7 @@ import UploadMaterialScreen from "./screens/teacher/UploadMaterialScreen";
 import AdminArea, { ADMIN_PAGES } from "./screens/admin/AdminArea";
 import ParentAppArea, { PARENT_APP_PAGES } from "./screens/parentApp/ParentAppArea";
 import ParentArea, { TEACHER_PARENT_PAGES } from "./screens/parents/ParentArea";
+import TeacherQuizScreen from "./screens/teacher/TeacherQuizScreen";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL;
 const BLUE = "#173B64";
@@ -658,6 +659,7 @@ role === "teacher" &&
   "addClass",
   "materialManagement",
   "uploadMaterial",
+    "teacherQuizzes",
   ...Object.values(TEACHER_PARENT_PAGES),
 ].includes(page) ? (
   <View style={styles.materialsScreen}>
@@ -701,6 +703,11 @@ role === "teacher" &&
   <UploadMaterialScreen
     selectedClass={materialClass}
     onBack={() => setPage("materialManagement")}
+  />
+)}
+{page === "teacherQuizzes" && (
+  <TeacherQuizScreen
+    onBack={() => setPage("dashboard")}
   />
 )}
 
@@ -1095,6 +1102,10 @@ role === "teacher" &&
   title={t("dashboard.manageMaterials")}
   onPress={() => setPage("materialManagement")}
   />
+<Button
+  title="Manage Quizzes"
+  onPress={() => setPage("teacherQuizzes")}
+/>
 
   <Button
     title={t("dashboard.manageParents")}
