@@ -225,10 +225,14 @@ export default function ParentAttendanceScreen({ selectedChildId, onSelectChild 
     );
   }
 
-  // Attendance rate card, then one card per status
+  // Attendance rate card, then one card per status.
+  // With no records every number is a dash ("-"), never 0% or a row of zeros.
   function summaryCards(summary) {
-    const rate = summary.percentage;
+    const none = summary.total === 0;
+    const rate = none ? null : summary.percentage;
     const rateValue = rate === null ? t("parentAttendance.noRate") : percentText(rate);
+    const count = (status) => (none ? "-" : String(summary[status]));
+    const spokenCount = (status) => (none ? t("parentAttendance.noRate") : summary[status]);
     return (
       <>
         <View
@@ -243,7 +247,9 @@ export default function ParentAttendanceScreen({ selectedChildId, onSelectChild 
             <LocalizedText style={styles.statLabel}>{t("parentAttendance.rate")}</LocalizedText>
             <Text style={[styles.rateNumber, { color: rateColor(rate) }]}>{percentText(rate)}</Text>
             <LocalizedText style={styles.rateDetail}>
-              {t("parentAttendance.attendedOf", { value: attendedOf(summary), total: summary.total })}
+              {none
+                ? t("parentAttendance.noRate")
+                : t("parentAttendance.attendedOf", { value: attendedOf(summary), total: summary.total })}
             </LocalizedText>
           </View>
         </View>
@@ -252,9 +258,9 @@ export default function ParentAttendanceScreen({ selectedChildId, onSelectChild 
             const tone = STATUS_TONES[status];
             const label = statusLabel(status);
             return (
-              <View key={status} style={styles.statCard} accessible accessibilityLabel={`${label}: ${summary[status]}`}>
+              <View key={status} style={styles.statCard} accessible accessibilityLabel={`${label}: ${spokenCount(status)}`}>
                 <View style={[styles.dot, { backgroundColor: tone.color }]} />
-                <Text style={[styles.statNumber, { color: tone.color }]}>{summary[status]}</Text>
+                <Text style={[styles.statNumber, { color: none ? COLORS.muted : tone.color }]}>{count(status)}</Text>
                 <LocalizedText style={styles.statLabel}>{label}</LocalizedText>
               </View>
             );
@@ -278,7 +284,9 @@ export default function ParentAttendanceScreen({ selectedChildId, onSelectChild 
           <>
             {!!currentStats.error &&
               errorBox(t("parentAttendance.statsFailed"), currentStats.error, () => loadStats(childId, true))}
+            {summaryCards(currentStats.data.summary)}
             {nothingMarked ? (
+              // Nothing to chart or list yet: the summary (dashes) and a friendly message
               <View style={[styles.card, styles.empty]}>
                 <View style={styles.emptyIcon}>
                   <Ionicons name="calendar-outline" size={28} color={COLORS.teal} accessible={false} />
@@ -290,7 +298,6 @@ export default function ParentAttendanceScreen({ selectedChildId, onSelectChild 
               </View>
             ) : (
               <>
-                {summaryCards(currentStats.data.summary)}
                 <MonthRateChart monthly={currentStats.data.monthly} />
                 {currentStats.data.classes.length > 0 && <ClassRateChart classes={currentStats.data.classes} />}
               </>
