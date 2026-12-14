@@ -4,12 +4,98 @@ const mongoose = require('mongoose');
 
 const Quiz = require('../models/Quiz');
 const Class = require('../models/Class');
+const Student = require('../models/Student');
 
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
 
 router.use(requireAuth);
+
+
+// GET /api/quizzes/student
+// Get published quizzes for the logged-in student's active classes
+
+router.get('/student', requireRole('student'), async (req, res) => {
+  try {
+
+    // 1. Find the logged-in student's profile
+    const student = await Student.findOne({
+      userId: req.user.sub
+    }).select('_id');
+
+    if (!student) {
+      return res.status(404).json({
+        message: 'Student profile not found.'
+      });
+    }
+
+    // 2. Find all active classes where student is enrolled
+    const classes = await Class.find({
+      studentIds: student._id,
+      isActive: true
+    }).select('_id name subject');
+
+    if (classes.length === 0) {
+      return res.status(200).json({
+        count: 0,
+        quizzes: []
+      });
+    }
+
+    // 3. Get enrolled class IDs
+    const classIds = classes.map(cls => cls._id);
+
+    // 4. Find published quizzes that are not expired
+    const quizzes = await Quiz.find({
+      classId: { $in: classIds },
+      isPublished: true,
+      $or: [
+        { dueDate: null },
+        { dueDate: { $gt: new Date() } }
+      ]
+    })
+      .select(
+        'title description classId questions totalMarks dueDate maxAttempts createdAt'
+      )
+      .populate('classId', 'name subject')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // 5. Hide correct answers from students
+    const safeQuizzes = quizzes.map(quiz => ({
+      id: quiz._id,
+      title: quiz.title,
+      description: quiz.description,
+      class: quiz.classId,
+      questions: quiz.questions.map(question => ({
+        id: question._id,
+        questionText: question.questionText,
+        options: question.options,
+        marks: question.marks
+      })),
+      totalMarks: quiz.totalMarks,
+      dueDate: quiz.dueDate,
+      maxAttempts: quiz.maxAttempts,
+      createdAt: quiz.createdAt
+    }));
+
+    // 6. Return student quizzes
+    return res.status(200).json({
+      count: safeQuizzes.length,
+      quizzes: safeQuizzes
+    });
+
+  } catch (error) {
+
+    console.error('Student quiz listing error:', error.message);
+
+    return res.status(500).json({
+      message: 'Unable to retrieve quizzes.'
+    });
+
+  }
+});
 
 
 // GET /api/quizzes - Get all quizzes created by the logged-in teacher
