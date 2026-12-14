@@ -5,6 +5,7 @@ const mongoose = require('mongoose');
 const Quiz = require('../models/Quiz');
 const Class = require('../models/Class');
 const Student = require('../models/Student');
+const Result = require('../models/Result');
 
 const { requireAuth, requireRole } = require('../middleware/auth');
 
@@ -411,6 +412,197 @@ router.post('/:id/publish', requireRole('teacher'), async (req, res) => {
 
     return res.status(500).json({
       message: 'Unable to publish quiz.'
+    });
+  }
+});
+// POST /api/quizzes/:id/submit
+// Student submits answers and receives automatically calculated marks.
+
+router.post('/:id/submit', requireRole('student'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { answers } = req.body || {};
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        message: 'Invalid quiz ID.'
+      });
+    }
+
+    if (!Array.isArray(answers)) {
+      return res.status(400).json({
+        message: 'Answers must be an array.'
+      });
+    }
+
+    const student = await Student.findOne({
+      userId: req.user.sub
+    }).select('_id');
+
+    if (!student) {
+      return res.status(404).json({
+        message: 'Student profile not found.'
+      });
+    }
+
+    const quiz = await Quiz.findOne({
+      _id: id,
+      isPublished: true
+    });
+
+    if (!quiz) {
+      return res.status(404).json({
+        message: 'Published quiz not found.'
+      });
+    }
+
+    const enrolledClass = await Class.findOne({
+      _id: quiz.classId,
+      studentIds: student._id,
+      isActive: true
+    }).select('_id');
+
+    if (!enrolledClass) {
+      return res.status(403).json({
+        message: 'You are not enrolled in this class.'
+      });
+    }
+
+    if (quiz.dueDate && quiz.dueDate <= new Date()) {
+      return res.status(400).json({
+        message: 'Quiz deadline has passed.'
+      });
+    }
+
+    const previousResults = await Result.find({
+      quizId: quiz._id,
+      studentId: student._id
+    }).select('attemptNumber').lean();
+
+    const attemptsUsed = previousResults.length;
+
+    if (attemptsUsed >= quiz.maxAttempts) {
+      return res.status(409).json({
+        message: 'Maximum quiz attempts reached.'
+      });
+    }
+
+    const attemptNumber = Math.max(
+      0,
+      ...previousResults.map(result => result.attemptNumber || 0)
+    ) + 1;
+
+    const questionMap = new Map(
+      quiz.questions.map(question => [
+        question._id.toString(),
+        question
+      ])
+    );
+
+    const answerMap = new Map();
+
+    for (const answer of answers) {
+      if (
+        !answer ||
+        !mongoose.isValidObjectId(answer.questionId) ||
+        typeof answer.selectedAnswer !== 'string'
+      ) {
+        return res.status(400).json({
+          message: 'Invalid answer format.'
+        });
+      }
+
+      const questionId = String(answer.questionId);
+      const question = questionMap.get(questionId);
+
+      if (!question) {
+        return res.status(400).json({
+          message: 'Invalid question ID.'
+        });
+      }
+
+      if (answerMap.has(questionId)) {
+        return res.status(400).json({
+          message: 'Duplicate answers are not allowed.'
+        });
+      }
+
+      const selectedAnswer = answer.selectedAnswer.trim();
+
+      if (
+        selectedAnswer &&
+        !question.options.includes(selectedAnswer)
+      ) {
+        return res.status(400).json({
+          message: 'Invalid answer option.'
+        });
+      }
+
+      answerMap.set(questionId, selectedAnswer);
+    }
+
+    let score = 0;
+
+    const evaluatedAnswers = quiz.questions.map(question => {
+      const selectedAnswer =
+        answerMap.get(question._id.toString()) || '';
+
+      const isCorrect =
+        selectedAnswer === question.correctAnswer;
+
+      const marksAwarded = isCorrect ? question.marks : 0;
+
+      score += marksAwarded;
+
+      return {
+        questionId: question._id,
+        selectedAnswer,
+        isCorrect,
+        marksAwarded
+      };
+    });
+
+    const result = await Result.create({
+      studentId: student._id,
+      quizId: quiz._id,
+      attemptNumber,
+      answers: evaluatedAnswers,
+      score,
+      totalMarks: quiz.totalMarks,
+      approvalStatus: 'pending'
+    });
+
+    return res.status(201).json({
+      message: 'Quiz submitted successfully.',
+      result: {
+        id: result._id,
+        quizId: result.quizId,
+        score: result.score,
+        totalMarks: result.totalMarks,
+        percentage: Number(
+          ((result.score / result.totalMarks) * 100).toFixed(2)
+        ),
+        attemptNumber: result.attemptNumber,
+        attemptsRemaining: Math.max(
+          0,
+          quiz.maxAttempts - attemptNumber
+        ),
+        approvalStatus: result.approvalStatus,
+        submittedAt: result.submittedAt
+      }
+    });
+
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: 'This quiz attempt was already submitted.'
+      });
+    }
+
+    console.error('Quiz submission error:', error);
+
+    return res.status(500).json({
+      message: 'Unable to submit quiz.'
     });
   }
 });
