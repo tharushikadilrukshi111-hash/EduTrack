@@ -1,9 +1,10 @@
 import React from "react";
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { useLanguage } from "../context/LanguageContext";
 import { LocalizedText } from "./LocalizedTypography";
 import LanguageSettings from "./LanguageSettings";
+import StudentProfileScreen from "./StudentProfileScreen";
 import StudentTextAction from "./StudentTextAction";
 
 const tabs = [
@@ -14,7 +15,7 @@ const tabs = [
 ];
 
 export default function StudentDashboard({
-  student, page, onNavigate, onBack, onLogout, onMyClasses, onMyQRCard, onLearningMaterials, children,
+  student, page, onNavigate, onBack, onLogout, onNameChange, onMyClasses, onMyQRCard, onLearningMaterials, children,
 }) {
   const { t } = useLanguage();
   const name = student?.name || t("dashboard.defaultUser");
@@ -33,6 +34,15 @@ export default function StudentDashboard({
   return (
     <SafeAreaProvider>
       <SafeAreaView edges={Platform.OS === "ios" ? [] : ["top", "bottom", "left", "right"]} style={styles.screen}>
+        {page === "studentProfile" ? (
+          <KeyboardAvoidingView style={styles.scroll} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+            <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+              <StudentTextAction back label={t("student.back")} onPress={onBack} />
+              <StudentProfileScreen key={student?.id} onLogout={onLogout} onNameChange={onNameChange} />
+            </ScrollView>
+          </KeyboardAvoidingView>
+        ) : (
         <ScrollView key={page} style={styles.scroll} contentContainerStyle={styles.content}>
           {page !== "dashboard" && <StudentTextAction back label={t("student.back")} onPress={onBack} />}
           {page === "dashboard" && (
@@ -42,6 +52,7 @@ export default function StudentDashboard({
                 <LocalizedText accessibilityRole="header" style={styles.title}>
                   {t("dashboard.welcome", { name })}
                 </LocalizedText>
+                <LanguageSettings />
               </View>
               <View style={styles.hero}>
                 <LocalizedText accessibilityRole="header" style={styles.heroTitle}>{t("studentHome.nextStep")}</LocalizedText>
@@ -74,22 +85,8 @@ export default function StudentDashboard({
               {progressCards}
             </View>
           )}
-          {page === "studentProfile" && (
-            <View style={styles.section}>
-              <LocalizedText accessibilityRole="header" style={styles.title}>{t("studentHome.profile")}</LocalizedText>
-              <View style={styles.card}>
-                <LocalizedText style={styles.cardTitle}>{name}</LocalizedText>
-                <LocalizedText style={styles.detail}>{t("studentHome.profileDescription")}</LocalizedText>
-              </View>
-              <TouchableOpacity style={[styles.card, styles.action]} onPress={onMyQRCard}
-                accessibilityRole="button" accessibilityLabel={t("student.myQRCard")}>
-                <LocalizedText style={styles.actionTitle}>{t("student.myQRCard")}</LocalizedText>
-              </TouchableOpacity>
-              <LanguageSettings />
-              <StudentTextAction label={t("dashboard.logout")} onPress={onLogout} />
-            </View>
-          )}
         </ScrollView>
+        )}
         <View style={styles.tabBar} accessibilityRole="tablist">
           {tabs.map((tab) => {
             const selected = page === tab.page;

@@ -721,6 +721,7 @@ role === "teacher" &&
             onNavigate={openStudentPage}
             onBack={goBackFromStudentPage}
             onLogout={logOut}
+            onNameChange={(name) => setUser(current => current?.id === user.id ? { ...current, name } : current)}
             onMyClasses={() => openStudentPage("myClasses")}
             onMyQRCard={() => openStudentPage("studentQRCard")}
             onLearningMaterials={() => openStudentPage("learningMaterials")}
@@ -1098,7 +1099,7 @@ role === "teacher" &&
 
                 </View>
               )}
-        
+
           </ScrollView>
         )}
       </KeyboardAvoidingView>

@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
     color: "#078692",
     fontWeight: "400",
   },
-  
+
   title: {
     fontSize: 24,
     fontWeight: "bold",

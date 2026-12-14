@@ -184,6 +184,7 @@ app.use('/api/profile', require('./routes/profile'));
 
 // Student registration and management (teacher only)
 app.use('/api/students', studentRoutes);
+app.use('/api/student/profile', require('./routes/studentProfile'));
 app.use('/api/auth/student-activation', studentActivationRoutes);
 
 // QR code generation and student identification
