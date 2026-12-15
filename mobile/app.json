@@ -29,7 +29,9 @@
           "cameraPermission": "EduTrack needs access to your camera so you can take a profile photo.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-status-bar",
+      "expo-sharing"
     ]
   }
 }

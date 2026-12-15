@@ -21,12 +21,14 @@ import LearningMaterialsScreen from "./components/LearningMaterialsScreen";
 import {
   downloadStudentPdf,
   getDownloadedPdfIds,
-  isPdfMaterial,
+  isDownloadableMaterial,
   viewSavedPdf,
 } from "./api/studentPdfDownloads";
 import {
   ActivityIndicator,
   Alert,
+  Image,
+  Modal,
   BackHandler,
   KeyboardAvoidingView,
   Platform,
@@ -119,6 +121,7 @@ function AppContent() {
   const [user, setUser] = useState(null);
   const [selectedClass, setSelectedClass] = useState(null);
   const [pdfState, setPdfState] = useState(null);
+  const [imagePreviewUri, setImagePreviewUri] = useState(null);
   const pdfScope = useRef(null);
   const [classList, setClassList] = useState(null);
   const [classAttempt, setClassAttempt] = useState(0);
@@ -600,7 +603,7 @@ function AppContent() {
   async function runPdfAction(material, open) {
     const scope = pdfScope.current;
     if (!isCurrentPdfScope(scope) || scope.materials !== listedMaterials ||
-        !listedMaterials.includes(material) || !isPdfMaterial(material) ||
+      !listedMaterials.includes(material) || !isDownloadableMaterial(material) ||
         scope.pending.has(material.id)) return;
 
     const update = (key, refresh = false) => {
@@ -614,9 +617,19 @@ function AppContent() {
     scope.pending.add(material.id);
     try {
       if (open) {
-        await viewSavedPdf({ studentId, classId: materialClassId, material });
-        update(null);
-      } else {
+  const result = await viewSavedPdf({
+    studentId,
+    classId: materialClassId,
+    material,
+  });
+
+  if (result) {
+    setImagePreviewUri(result);
+  }
+
+  update(null);
+}
+      else {
         update("materials.downloading");
         await downloadStudentPdf({
           apiUrl: API_URL,
@@ -626,10 +639,16 @@ function AppContent() {
           readToken: () => SecureStore.getItemAsync("edutrack_token"),
           signal: scope.controller.signal,
         });
-        update("materials.pdfSaved", true);
+       update("materials.pdfSaved", true);
       }
-    } catch {
-      update(open ? "materials.pdfUnavailable" : "materials.downloadFailed", true);
+        } catch (error) {
+      console.error("PDF DOWNLOAD ERROR:", error);
+      console.error("PDF DOWNLOAD MESSAGE:", error?.message);
+
+      update(
+        open ? "materials.pdfUnavailable" : "materials.downloadFailed",
+        true
+      );
     } finally {
       scope.pending.delete(material.id);
     }
@@ -1101,6 +1120,54 @@ role === "teacher" &&
         
           </ScrollView>
         )}
+
+<Modal
+  visible={!!imagePreviewUri}
+  transparent
+  animationType="fade"
+  onRequestClose={() => setImagePreviewUri(null)}
+>
+  <View style={{
+    flex: 1,
+    backgroundColor: "#000000",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 16,
+  }}>
+    <TouchableOpacity
+      onPress={() => setImagePreviewUri(null)}
+      style={{
+        position: "absolute",
+        top: 45,
+        right: 20,
+        zIndex: 2,
+        padding: 14,
+      }}
+      accessibilityRole="button"
+      accessibilityLabel="Close image"
+    >
+      <Text style={{
+        color: "#FFFFFF",
+        fontSize: 28,
+        fontWeight: "bold",
+      }}>
+        ×
+      </Text>
+    </TouchableOpacity>
+
+    {!!imagePreviewUri && (
+      <Image
+        source={{ uri: imagePreviewUri }}
+        style={{
+          width: "100%",
+          height: "80%",
+        }}
+        resizeMode="contain"
+      />
+    )}
+  </View>
+</Modal>
+
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
