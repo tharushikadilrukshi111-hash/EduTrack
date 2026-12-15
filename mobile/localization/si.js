@@ -387,6 +387,7 @@ export default {
   studentHome: {
     home: "මුල් පිටුව",
     classes: "පන්ති",
+    quizzes: "ප්‍රශ්නාවලි",
     progress: "ප්‍රගතිය",
     profile: "පැතිකඩ",
     nextStep: "ඔබේ ඊළඟ පියවර",

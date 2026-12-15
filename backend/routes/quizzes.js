@@ -19,8 +19,6 @@ router.use(requireAuth);
 
 router.get('/student', requireRole('student'), async (req, res) => {
   try {
-
-    // 1. Find the logged-in student's profile
     const student = await Student.findOne({
       userId: req.user.sub
     }).select('_id');
@@ -31,7 +29,6 @@ router.get('/student', requireRole('student'), async (req, res) => {
       });
     }
 
-    // 2. Find all active classes where student is enrolled
     const classes = await Class.find({
       studentIds: student._id,
       isActive: true
@@ -44,10 +41,8 @@ router.get('/student', requireRole('student'), async (req, res) => {
       });
     }
 
-    // 3. Get enrolled class IDs
     const classIds = classes.map(cls => cls._id);
 
-    // 4. Find published quizzes that are not expired
     const quizzes = await Quiz.find({
       classId: { $in: classIds },
       isPublished: true,
@@ -63,7 +58,6 @@ router.get('/student', requireRole('student'), async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    // 5. Hide correct answers from students
     const safeQuizzes = quizzes.map(quiz => ({
       id: quiz._id,
       title: quiz.title,
@@ -81,25 +75,23 @@ router.get('/student', requireRole('student'), async (req, res) => {
       createdAt: quiz.createdAt
     }));
 
-    // 6. Return student quizzes
     return res.status(200).json({
       count: safeQuizzes.length,
       quizzes: safeQuizzes
     });
 
   } catch (error) {
-
     console.error('Student quiz listing error:', error.message);
 
     return res.status(500).json({
       message: 'Unable to retrieve quizzes.'
     });
-
   }
 });
 
 
-// GET /api/quizzes - Get all quizzes created by the logged-in teacher
+// GET /api/quizzes - Get all quizzes created by teacher
+
 router.get('/', requireRole('teacher'), async (req, res) => {
   try {
     const quizzes = await Quiz.find({
@@ -124,7 +116,8 @@ router.get('/', requireRole('teacher'), async (req, res) => {
 });
 
 
-// POST /api/quizzes - Create a quiz (teacher only)
+// POST /api/quizzes - Create a quiz
+
 router.post('/', requireRole('teacher'), async (req, res) => {
   try {
     const {
@@ -136,7 +129,6 @@ router.post('/', requireRole('teacher'), async (req, res) => {
       maxAttempts = 1
     } = req.body || {};
 
-    // Validate title
     if (
       typeof title !== 'string' ||
       !title.trim() ||
@@ -147,14 +139,12 @@ router.post('/', requireRole('teacher'), async (req, res) => {
       });
     }
 
-    // Validate class ID
     if (!mongoose.isValidObjectId(classId)) {
       return res.status(400).json({
         message: 'Invalid class ID.'
       });
     }
 
-    // Validate description
     if (
       description !== undefined &&
       (
@@ -167,24 +157,18 @@ router.post('/', requireRole('teacher'), async (req, res) => {
       });
     }
 
-    // Validate questions
     if (!Array.isArray(questions) || questions.length === 0) {
       return res.status(400).json({
         message: 'At least one question is required.'
       });
     }
 
-    // Validate maximum attempts
-    if (
-      !Number.isInteger(maxAttempts) ||
-      maxAttempts < 1
-    ) {
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
       return res.status(400).json({
         message: 'Maximum attempts must be a positive whole number.'
       });
     }
 
-    // Validate due date
     let parsedDueDate;
 
     if (dueDate !== undefined && dueDate !== null && dueDate !== '') {
@@ -200,7 +184,6 @@ router.post('/', requireRole('teacher'), async (req, res) => {
       }
     }
 
-    // Verify that the class belongs to this teacher
     const classExists = await Class.findOne({
       _id: classId,
       teacherId: req.user.sub,
@@ -213,7 +196,6 @@ router.post('/', requireRole('teacher'), async (req, res) => {
       });
     }
 
-    // Validate and normalize each question
     const normalizedQuestions = [];
 
     for (let i = 0; i < questions.length; i++) {
@@ -239,10 +221,7 @@ router.post('/', requireRole('teacher'), async (req, res) => {
         typeof option === 'string' ? option.trim() : ''
       );
 
-      if (
-        options.length < 2 ||
-        options.some(option => !option)
-      ) {
+      if (options.length < 2 || options.some(option => !option)) {
         return res.status(400).json({
           message: `Question ${i + 1}: At least two non-empty options are required.`
         });
@@ -285,13 +264,11 @@ router.post('/', requireRole('teacher'), async (req, res) => {
       });
     }
 
-    // Calculate total marks on the server
     const totalMarks = normalizedQuestions.reduce(
       (total, question) => total + question.marks,
       0
     );
 
-    // Create quiz as a draft
     const quiz = await Quiz.create({
       title: title.trim(),
       description: description?.trim() || '',
@@ -330,21 +307,19 @@ router.post('/', requireRole('teacher'), async (req, res) => {
   }
 });
 
- // POST /api/quizzes/:id/publish
- // Publish a quiz created by the logged-in teacher
+
+// POST /api/quizzes/:id/publish
 
 router.post('/:id/publish', requireRole('teacher'), async (req, res) => {
   try {
     const { id } = req.params;
 
-    // Validate quiz ID
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         message: 'Invalid quiz ID.'
       });
     }
 
-    // Find quiz belonging to this teacher
     const quiz = await Quiz.findOne({
       _id: id,
       createdBy: req.user.sub
@@ -356,7 +331,6 @@ router.post('/:id/publish', requireRole('teacher'), async (req, res) => {
       });
     }
 
-    // Prevent duplicate publishing
     if (quiz.isPublished) {
       return res.status(200).json({
         message: 'Quiz is already published.',
@@ -364,7 +338,6 @@ router.post('/:id/publish', requireRole('teacher'), async (req, res) => {
       });
     }
 
-    // Verify class ownership and active status
     const classExists = await Class.findOne({
       _id: quiz.classId,
       teacherId: req.user.sub,
@@ -377,21 +350,18 @@ router.post('/:id/publish', requireRole('teacher'), async (req, res) => {
       });
     }
 
-    // Verify due date
     if (quiz.dueDate && quiz.dueDate <= new Date()) {
       return res.status(400).json({
         message: 'Quiz due date has already passed.'
       });
     }
 
-    // Verify questions
     if (!quiz.questions || quiz.questions.length === 0) {
       return res.status(400).json({
         message: 'Quiz must contain at least one question.'
       });
     }
 
-    // Publish quiz
     quiz.isPublished = true;
 
     await quiz.save();
@@ -415,8 +385,9 @@ router.post('/:id/publish', requireRole('teacher'), async (req, res) => {
     });
   }
 });
+
+
 // POST /api/quizzes/:id/submit
-// Student submits answers and receives automatically calculated marks.
 
 router.post('/:id/submit', requireRole('student'), async (req, res) => {
   try {
@@ -607,6 +578,66 @@ router.post('/:id/submit', requireRole('student'), async (req, res) => {
   }
 });
 
+
+// GET /api/quizzes/student/results
+// IMPORTANT: This route MUST be before /:id/results
+
+router.get('/student/results', requireRole('student'), async (req, res) => {
+  try {
+    const student = await Student.findOne({
+      userId: req.user.sub
+    }).select('_id');
+
+    if (!student) {
+      return res.status(404).json({
+        message: 'Student profile not found.'
+      });
+    }
+
+    const results = await Result.find({
+      studentId: student._id
+    })
+      .populate({
+        path: 'quizId',
+        select: 'title totalMarks classId',
+        populate: {
+          path: 'classId',
+          select: 'name subject'
+        }
+      })
+      .sort({ submittedAt: -1 })
+      .lean();
+
+    const formattedResults = results.map(result => ({
+      id: result._id,
+      quizId: result.quizId?._id,
+      quizTitle: result.quizId?.title || 'Quiz unavailable',
+      className: result.quizId?.classId?.name || 'Class',
+      score: result.score,
+      totalMarks: result.totalMarks,
+      percentage: Number(
+        ((result.score / result.totalMarks) * 100).toFixed(2)
+      ),
+      attemptNumber: result.attemptNumber,
+      approvalStatus: result.approvalStatus,
+      submittedAt: result.submittedAt
+    }));
+
+    return res.status(200).json({
+      count: formattedResults.length,
+      results: formattedResults
+    });
+
+  } catch (error) {
+    console.error('Student quiz results error:', error);
+
+    return res.status(500).json({
+      message: 'Unable to retrieve student quiz results.'
+    });
+  }
+});
+
+
 // GET /api/quizzes/:id/results
 // Get results of students who completed a teacher's quiz
 
@@ -620,7 +651,6 @@ router.get('/:id/results', requireRole('teacher'), async (req, res) => {
       });
     }
 
-    // Verify quiz ownership
     const quiz = await Quiz.findOne({
       _id: id,
       createdBy: req.user.sub
@@ -632,7 +662,6 @@ router.get('/:id/results', requireRole('teacher'), async (req, res) => {
       });
     }
 
-    // Retrieve student results
     const results = await Result.find({
       quizId: quiz._id
     })
@@ -687,8 +716,8 @@ router.get('/:id/results', requireRole('teacher'), async (req, res) => {
   }
 });
 
+
 // PATCH /api/quizzes/results/:resultId/approve
-// Teacher approves a student's quiz result
 
 router.patch(
   '/results/:resultId/approve',
@@ -711,7 +740,6 @@ router.patch(
         });
       }
 
-      // Verify that this teacher owns the quiz
       const quiz = await Quiz.findOne({
         _id: result.quizId,
         createdBy: req.user.sub
@@ -755,6 +783,7 @@ router.patch(
   }
 );
 
+
 // GET /api/quizzes/results/:resultId/review
 // Students can review answers only after teacher approval
 
@@ -792,7 +821,6 @@ router.get(
         });
       }
 
-      // Check teacher approval
       if (result.approvalStatus !== 'approved') {
         return res.status(403).json({
           message: 'Answer review is not yet permitted by your teacher.'

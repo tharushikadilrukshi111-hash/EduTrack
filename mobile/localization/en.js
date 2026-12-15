@@ -387,6 +387,7 @@ export default {
   studentHome: {
     home: "Home",
     classes: "Classes",
+    quizzes: "Quizzes",
     progress: "Progress",
     profile: "Profile",
     nextStep: "Your next step",

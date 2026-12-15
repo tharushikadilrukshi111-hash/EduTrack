@@ -14,6 +14,7 @@ import {
   fetchStudentQuizzes,
   submitStudentQuiz,
   fetchStudentQuizReview,
+  fetchStudentQuizResults,
 } from "../api/studentQuizzes";
 
 export default function StudentQuizScreen() {
@@ -25,18 +26,26 @@ export default function StudentQuizScreen() {
   const [result, setResult] = useState(null);
   const [review, setReview] = useState(null);
   const [reviewLoading, setReviewLoading] = useState(false);
+  const [history, setHistory] = useState([]);
 
-  const loadQuizzes = async () => {
-    try {
-      setLoading(true);
-      const data = await fetchStudentQuizzes();
-      setQuizzes(data.quizzes || []);
-    } catch (error) {
-      Alert.alert("Error", error.message || "Unable to load quizzes.");
-    } finally {
-      setLoading(false);
-    }
-  };
+const loadQuizzes = async () => {
+  try {
+    setLoading(true);
+
+    const [quizData, resultData] = await Promise.all([
+      fetchStudentQuizzes(),
+      fetchStudentQuizResults(),
+    ]);
+
+    setQuizzes(quizData.quizzes || []);
+    setHistory(resultData.results || []);
+
+  } catch (error) {
+    Alert.alert("Error", error.message || "Unable to load quizzes.");
+  } finally {
+    setLoading(false);
+  }
+};
 
   useEffect(() => {
     loadQuizzes();
@@ -193,6 +202,66 @@ export default function StudentQuizScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.heading}>My Quizzes</Text>
+
+
+<Text style={styles.heading}>My Quiz Activity</Text>
+
+{history.length === 0 ? (
+  <Text style={styles.empty}>
+    No previous quiz activities.
+  </Text>
+) : (
+  history.map(item => (
+    <View key={item.id} style={styles.card}>
+      <Text style={styles.question}>
+        {item.quizTitle}
+      </Text>
+
+      <Text>
+        Class: {item.className}
+      </Text>
+
+      <Text style={styles.score}>
+        {item.score}/{item.totalMarks}
+      </Text>
+
+      <Text>
+        Percentage: {item.percentage}%
+      </Text>
+
+      <Text>
+        Attempt: {item.attemptNumber}
+      </Text>
+
+      <Text>
+        Approval: {item.approvalStatus === "approved"
+          ? "Approved"
+          : "Pending"}
+      </Text>
+
+      <TouchableOpacity
+        style={styles.button}
+        onPress={async () => {
+          try {
+            const data = await fetchStudentQuizReview(item.id);
+            setResult(item);
+            setReview(data);
+          } catch (error) {
+            Alert.alert("Answer Review", error.message);
+          }
+        }}
+        disabled={item.approvalStatus !== "approved"}
+      >
+        <Text style={styles.buttonText}>
+          {item.approvalStatus === "approved"
+            ? "Review Answers"
+            : "Waiting for Teacher Approval"}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  ))
+)}
+
 
       <TouchableOpacity style={styles.secondaryButton} onPress={loadQuizzes}>
         <Text style={styles.secondaryText}>Refresh Quizzes</Text>

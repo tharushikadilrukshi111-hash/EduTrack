@@ -36,3 +36,10 @@ export async function fetchStudentQuizReview(resultId) {
     }
   );
 }
+
+// Get all previous quiz results of the logged-in student
+export async function fetchStudentQuizResults() {
+  return apiRequest("/api/quizzes/student/results", {
+    method: "GET",
+  });
+}
