@@ -9,7 +9,7 @@ import {
 import { useLanguage } from "../context/LanguageContext";
 import { LocalizedText, LocalizedTextInput } from "./LocalizedTypography";
 import StudentTextAction from "./StudentTextAction";
-import { isPdfMaterial } from "../api/studentPdfDownloads";
+import { isDownloadableMaterial } from "../api/studentPdfDownloads";
 
 const COLORS = {
   canvas: "#F4F7FB",
@@ -49,9 +49,9 @@ function isValidMaterialList(materials) {
 
 function MaterialCard({ material, saved, feedback, onView, onDownload }) {
   const { t } = useLanguage();
-  const pdf = isPdfMaterial(material);
-  const canView = pdf && saved && typeof onView === "function";
-  const canDownload = pdf && !saved && typeof onDownload === "function";
+  const downloadable = isDownloadableMaterial(material);
+  const canView = downloadable && saved && typeof onView === "function";
+  const canDownload = downloadable && !saved && typeof onDownload === "function";
   const downloading = feedback === "materials.downloading";
   const actionKey = canView ? "materials.openPdf" : feedback === "materials.downloadFailed"
     ? "common.retry" : "materials.download";
